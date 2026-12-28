@@ -1,0 +1,84 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Ensure Android SDK 34 build-tools
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platforms;android-34" "build-tools;34.0.0"
+
+      - name: Stage web assets & generate launcher icon
+        run: |
+          mkdir -p android/assets android/res/mipmap-xxxhdpi android/res/mipmap-hdpi
+          cp index.html styles.css app.js manifest.json android/assets/
+          python3 - <<'EOF'
+          import zlib, struct, math
+          def make_icon(path, size):
+              pixels = bytearray()
+              cx = cy = size * 0.5
+              rad = size * 0.22
+              for y in range(size):
+                  pixels.append(0)
+                  for x in range(size):
+                      dx = max(abs(x - cx) - (size * 0.46 - rad), 0)
+                      dy = max(abs(y - cy) - (size * 0.46 - rad), 0)
+                      dist = math.hypot(dx, dy)
+                      if dist > rad + 1:
+                          pixels.extend((0, 0, 0, 0))
+                          continue
+                      alpha = 255 if dist <= rad else int(255 * max(0, 1 - (dist - rad)))
+                      t = (x + y) / (2.0 * size)
+                      r, g, b = int(79 + 76 * t), int(140 - 33 * t), 255
+                      px, py = x / size, y / size
+                      if 0.37 <= px <= 0.68 and abs(py - 0.52) <= 0.20 * (1 - (px - 0.37) / 0.31):
+                          r = g = b = 255
+                      if math.hypot(px - 0.75, py - 0.26) <= 0.088:
+                          r, g, b = 255, 77, 102
+                      pixels.extend((r, g, b, alpha))
+              def chunk(ct, d):
+                  return struct.pack('>I', len(d)) + ct + d + struct.pack('>I', zlib.crc32(ct + d) & 0xffffffff)
+              ihdr = struct.pack('>IIBBBBB', size, size, 8, 6, 0, 0, 0)
+              with open(path, 'wb') as f:
+                  f.write(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', ihdr) + chunk(b'IDAT', zlib.compress(bytes(pixels), 9)) + chunk(b'IEND', b''))
+          make_icon('android/res/mipmap-xxxhdpi/ic_launcher.png', 192)
+          make_icon('android/res/mipmap-hdpi/ic_launcher.png', 72)
+          EOF
+          chmod +x android/build-apk.sh
+
+      - name: Build & sign DaylogStudio.apk
+        env:
+          ANDROID_HOME: ${{ env.ANDROID_SDK_ROOT || env.ANDROID_HOME }}
+        run: bash ./android/build-apk.sh
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: DaylogStudio-v2.0-apk
+          path: android/DaylogStudio.apk
+
+      - name: Publish APK to GitHub Release v2.0
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v2.0
+          name: Daylog Studio V2.0 (Android APK)
+          body: Download **DaylogStudio.apk** below to install Daylog Studio V2.0 on Android (enable "Install unknown apps" when prompted).
+          files: android/DaylogStudio.apk
