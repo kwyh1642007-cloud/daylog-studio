@@ -8,8 +8,10 @@ import android.os.Bundle;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.Window;
 import android.webkit.CookieManager;
+import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
@@ -17,15 +19,149 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Button;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
 public class MainActivity extends Activity {
     private static final int FILE_CHOOSER_REQ = 1001;
-    private WebView webView;
-    private LinearLayout browserBar;
-    private TextView urlTitle;
+    private FrameLayout rootLayout;
+    private WebView appWebView;
+    private LinearLayout browserOverlay;
+    private WebView browserWebView;
+    private TextView browserTitleView;
     private ValueCallback<Uri[]> filePathCallback;
+
+    private int dp(int value) {
+        return (int) TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_DIP, value, getResources().getDisplayMetrics()
+        );
+    }
+
+    private void configureWebView(WebView wv, boolean isApp) {
+        WebSettings s = wv.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setDatabaseEnabled(true);
+        s.setAllowFileAccess(isApp);
+        s.setAllowContentAccess(true);
+        if (isApp) {
+            s.setAllowFileAccessFromFileURLs(true);
+            s.setAllowUniversalAccessFromFileURLs(true);
+        } else {
+            s.setSupportZoom(true);
+            s.setBuiltInZoomControls(true);
+            s.setDisplayZoomControls(false);
+            s.setLoadWithOverviewMode(true);
+            s.setUseWideViewPort(true);
+        }
+        s.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
+        CookieManager.getInstance().setAcceptCookie(true);
+        CookieManager.getInstance().setAcceptThirdPartyCookies(wv, true);
+    }
+
+    private Button makeBarButton(String label, int bgColor, View.OnClickListener listener) {
+        Button b = new Button(this);
+        b.setText(label);
+        b.setAllCaps(false);
+        b.setTextColor(Color.parseColor("#F3F5FF"));
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        b.setBackgroundColor(bgColor);
+        b.setPadding(dp(10), 0, dp(10), 0);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, dp(38)
+        );
+        lp.setMargins(dp(3), 0, dp(3), 0);
+        b.setLayoutParams(lp);
+        b.setOnClickListener(listener);
+        return b;
+    }
+
+    private void buildBrowserOverlay() {
+        browserOverlay = new LinearLayout(this);
+        browserOverlay.setOrientation(LinearLayout.VERTICAL);
+        browserOverlay.setBackgroundColor(Color.parseColor("#08090F"));
+        browserOverlay.setVisibility(View.GONE);
+
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setBackgroundColor(Color.parseColor("#111422"));
+        bar.setPadding(dp(6), dp(6), dp(6), dp(6));
+
+        bar.addView(makeBarButton("←", Color.parseColor("#191D30"), v -> {
+            if (browserWebView.canGoBack()) browserWebView.goBack();
+        }));
+        bar.addView(makeBarButton("↻", Color.parseColor("#191D30"), v -> browserWebView.reload()));
+
+        browserTitleView = new TextView(this);
+        browserTitleView.setText("In-App Browser");
+        browserTitleView.setTextColor(Color.parseColor("#F3F5FF"));
+        browserTitleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        browserTitleView.setSingleLine(true);
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        tlp.setMargins(dp(8), 0, dp(8), 0);
+        browserTitleView.setLayoutParams(tlp);
+        bar.addView(browserTitleView);
+
+        bar.addView(makeBarButton("Done", Color.parseColor("#4F8CFF"), v -> closeBuiltInBrowser()));
+        browserOverlay.addView(bar, new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ));
+
+        browserWebView = new WebView(this);
+        browserWebView.setBackgroundColor(Color.parseColor("#FFFFFF"));
+        configureWebView(browserWebView, false);
+        browserWebView.setWebViewClient(new WebViewClient() {
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                CookieManager.getInstance().flush();
+                String title = view.getTitle();
+                if (title != null && !title.isEmpty()) {
+                    browserTitleView.setText(title);
+                }
+            }
+        });
+        browserWebView.setWebChromeClient(new WebChromeClient());
+        browserOverlay.addView(browserWebView, new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+        ));
+
+        rootLayout.addView(browserOverlay, new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        ));
+    }
+
+    private void openBuiltInBrowser(String url) {
+        runOnUiThread(() -> {
+            if (browserOverlay == null) buildBrowserOverlay();
+            browserOverlay.setVisibility(View.VISIBLE);
+            browserTitleView.setText(url);
+            browserWebView.loadUrl(url);
+        });
+    }
+
+    private void closeBuiltInBrowser() {
+        runOnUiThread(() -> {
+            CookieManager.getInstance().flush();
+            if (browserOverlay != null) {
+                browserOverlay.setVisibility(View.GONE);
+            }
+        });
+    }
+
+    public class BrowserBridge {
+        @JavascriptInterface
+        public void open(String url) {
+            if (url != null && (url.startsWith("http://") || url.startsWith("https://"))) {
+                openBuiltInBrowser(url);
+            }
+        }
+        @JavascriptInterface
+        public void close() {
+            closeBuiltInBrowser();
+        }
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -35,92 +171,28 @@ public class MainActivity extends Activity {
         window.setStatusBarColor(Color.parseColor("#08090F"));
         window.setNavigationBarColor(Color.parseColor("#08090F"));
 
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Color.parseColor("#08090F"));
+        rootLayout = new FrameLayout(this);
+        rootLayout.setBackgroundColor(Color.parseColor("#08090F"));
 
-        browserBar = new LinearLayout(this);
-        browserBar.setOrientation(LinearLayout.HORIZONTAL);
-        browserBar.setGravity(Gravity.CENTER_VERTICAL);
-        browserBar.setBackgroundColor(Color.parseColor("#111422"));
-        int pad = dp(8);
-        browserBar.setPadding(pad, dp(6), pad, dp(6));
-        browserBar.setVisibility(View.GONE);
+        appWebView = new WebView(this);
+        appWebView.setBackgroundColor(Color.parseColor("#08090F"));
+        configureWebView(appWebView, true);
+        appWebView.addJavascriptInterface(new BrowserBridge(), "DaylogBrowser");
 
-        Button homeBtn = makeBarButton("← App");
-        homeBtn.setOnClickListener(v -> webView.loadUrl("file:///android_asset/index.html"));
-
-        Button reloadBtn = makeBarButton("↻");
-        reloadBtn.setOnClickListener(v -> webView.reload());
-
-        urlTitle = new TextView(this);
-        urlTitle.setTextColor(Color.parseColor("#C7CEE8"));
-        urlTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        urlTitle.setSingleLine(true);
-        urlTitle.setPadding(dp(8), 0, dp(8), 0);
-        urlTitle.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-
-        Button chromeBtn = makeBarButton("Browser ↗");
-        chromeBtn.setOnClickListener(v -> {
-            String cur = webView.getUrl();
-            if (cur != null && (cur.startsWith("http://") || cur.startsWith("https://"))) {
-                openExternally(Uri.parse(cur));
-            }
-        });
-
-        browserBar.addView(homeBtn);
-        browserBar.addView(reloadBtn);
-        browserBar.addView(urlTitle);
-        browserBar.addView(chromeBtn);
-
-        webView = new WebView(this);
-        webView.setBackgroundColor(Color.parseColor("#08090F"));
-        webView.setLayoutParams(new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
-
-        CookieManager.getInstance().setAcceptCookie(true);
-        CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true);
-
-        WebSettings settings = webView.getSettings();
-        settings.setJavaScriptEnabled(true);
-        settings.setDomStorageEnabled(true);
-        settings.setDatabaseEnabled(true);
-        settings.setAllowFileAccess(true);
-        settings.setAllowContentAccess(true);
-        settings.setAllowFileAccessFromFileURLs(true);
-        settings.setAllowUniversalAccessFromFileURLs(true);
-        settings.setMediaPlaybackRequiresUserGesture(false);
-        settings.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
-        settings.setBuiltInZoomControls(true);
-        settings.setDisplayZoomControls(false);
-
-        webView.setWebViewClient(new WebViewClient() {
+        appWebView.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri uri = request.getUrl();
-                if (uri == null) return false;
-                String scheme = uri.getScheme() != null ? uri.getScheme().toLowerCase() : "";
-                String host = uri.getHost() != null ? uri.getHost().toLowerCase() : "";
-
-                if (request.isForMainFrame() && host.contains("accounts.google.com")) {
-                    openExternally(uri);
+                String scheme = uri != null ? uri.getScheme() : "";
+                if (("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme)) && request.isForMainFrame()) {
+                    openBuiltInBrowser(uri.toString());
                     return true;
-                }
-
-                if (request.isForMainFrame() && ("http".equals(scheme) || "https".equals(scheme))) {
-                    updateBarForUrl(uri.toString());
-                    return false;
                 }
                 return false;
             }
-
-            @Override
-            public void onPageFinished(WebView view, String url) {
-                updateBarForUrl(url);
-            }
         });
 
-        webView.setWebChromeClient(new WebChromeClient() {
+        appWebView.setWebChromeClient(new WebChromeClient() {
             @Override
             public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
                 if (filePathCallback != null) filePathCallback.onReceiveValue(null);
@@ -135,55 +207,23 @@ public class MainActivity extends Activity {
             }
         });
 
-        root.addView(browserBar);
-        root.addView(webView);
-        setContentView(root);
+        rootLayout.addView(appWebView, new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        ));
+        setContentView(rootLayout);
 
         if (savedInstanceState != null) {
-            webView.restoreState(savedInstanceState);
+            appWebView.restoreState(savedInstanceState);
         } else {
-            webView.loadUrl("file:///android_asset/index.html");
+            appWebView.loadUrl("file:///android_asset/index.html");
         }
-    }
-
-    private Button makeBarButton(String label) {
-        Button b = new Button(this);
-        b.setText(label);
-        b.setAllCaps(false);
-        b.setTextColor(Color.parseColor("#F3F5FF"));
-        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        b.setBackgroundColor(Color.parseColor("#1D2238"));
-        b.setPadding(dp(10), dp(4), dp(10), dp(4));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, dp(34));
-        lp.setMargins(0, 0, dp(5), 0);
-        b.setLayoutParams(lp);
-        return b;
-    }
-
-    private int dp(int value) {
-        return Math.round(TypedValue.applyDimension(
-                TypedValue.COMPLEX_UNIT_DIP, value, getResources().getDisplayMetrics()));
-    }
-
-    private void updateBarForUrl(String url) {
-        boolean isLocal = url != null && url.startsWith("file:///android_asset/");
-        browserBar.setVisibility(isLocal ? View.GONE : View.VISIBLE);
-        if (!isLocal && url != null) {
-            urlTitle.setText(url.replaceFirst("^https?://", ""));
-        }
-    }
-
-    private void openExternally(Uri uri) {
-        try {
-            startActivity(new Intent(Intent.ACTION_VIEW, uri));
-        } catch (Exception ignored) {}
     }
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         if (requestCode == FILE_CHOOSER_REQ && filePathCallback != null) {
-            filePathCallback.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(resultCode, data));
+            Uri[] results = WebChromeClient.FileChooserParams.parseResult(resultCode, data);
+            filePathCallback.onReceiveValue(results);
             filePathCallback = null;
             return;
         }
@@ -193,13 +233,21 @@ public class MainActivity extends Activity {
     @Override
     protected void onSaveInstanceState(Bundle outState) {
         super.onSaveInstanceState(outState);
-        webView.saveState(outState);
+        appWebView.saveState(outState);
     }
 
     @Override
     public void onBackPressed() {
-        if (webView != null && webView.canGoBack()) {
-            webView.goBack();
+        if (browserOverlay != null && browserOverlay.getVisibility() == View.VISIBLE) {
+            if (browserWebView.canGoBack()) {
+                browserWebView.goBack();
+            } else {
+                closeBuiltInBrowser();
+            }
+            return;
+        }
+        if (appWebView != null && appWebView.canGoBack()) {
+            appWebView.goBack();
         } else {
             super.onBackPressed();
         }
