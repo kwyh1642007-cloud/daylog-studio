@@ -939,12 +939,143 @@ function jsonOut(obj) {
     copyText(url, 'Copied private Setup Link — open on your phone to sync links (no passwords included).');
   }
 
+  function extractSpreadsheetId(url) {
+    const m = String(url || '').match(/\/spreadsheets\/d\/([a-zA-Z0-9_-]+)/);
+    return m ? m[1] : '';
+  }
+
+  function extractDocId(url) {
+    const m = String(url || '').match(/\/document\/d\/([a-zA-Z0-9_-]+)/);
+    return m ? m[1] : '';
+  }
+
+  async function readScriptsFromGoogleSheetUrl(rawUrl, tabName = 'TikTok Calendar', targetMonth = null) {
+    const url = String(rawUrl || '').trim();
+    if (!url) throw new Error('Paste a Google Sheet URL first.');
+    const sid = extractSpreadsheetId(url);
+    let csvUrl = url;
+    if (sid) {
+      const tab = (tabName || 'TikTok Calendar').trim();
+      csvUrl = `https://docs.google.com/spreadsheets/d/${sid}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent(tab)}`;
+    }
+    const res = await fetch(csvUrl);
+    if (!res.ok) throw new Error(`HTTP ${res.status} — make sure the sheet is shared ("Anyone with the link")`);
+    const text = await res.text();
+    if (text.trim().startsWith('<!DOCTYPE') || text.trim().startsWith('<html')) {
+      throw new Error('This sheet requires sign-in. Share it as "Anyone with the link" (Viewer) or use Paste Rows.');
+    }
+    const rows = parseSheetText(text, targetMonth);
+    if (rows.length === 0) {
+      throw new Error(`No Content IDs found in tab "${tabName}". Check the tab name.`);
+    }
+    return rows;
+  }
+
+  async function importSheetIntoMonth(monthKey, rawUrl, tabName) {
+    const url = String(rawUrl || '').trim();
+    if (!url) { showToast('Paste a Google Sheet URL for this month first.'); return; }
+    ui.isSyncing = true;
+    updateSyncUI();
+    try {
+      const rows = await readScriptsFromGoogleSheetUrl(url, tabName || 'TikTok Calendar', monthKey);
+      if (!state.sheets.monthlyCalendars[monthKey]) state.sheets.monthlyCalendars[monthKey] = { tabName: tabName || 'TikTok Calendar', sheetUrl: url, webhookUrl: '' };
+      state.sheets.monthlyCalendars[monthKey].sheetUrl = url;
+      state.sheets.monthlyCalendars[monthKey].tabName = tabName || 'TikTok Calendar';
+      const { added, updated } = upsertScripts(rows, true);
+      saveState();
+      populateDynamicSelects();
+      renderContentView();
+      showToast(`✓ Read ${formatMonthTabLabel(monthKey)}: ${added} new, ${updated} updated`);
+    } catch (err) {
+      showToast(`⚠ Could not read Sheet: ${err.message || err}`);
+    } finally {
+      ui.isSyncing = false;
+      updateSyncUI();
+      if (!$('syncModal').classList.contains('hidden')) renderSyncModal();
+    }
+  }
+
+  /* ==================== BUILT-IN BROWSER CONTROLLER ==================== */
+  function isNativeApkBrowser() {
+    return typeof window !== 'undefined' && window.DaylogBrowser && typeof window.DaylogBrowser.open === 'function';
+  }
+
+  function openExternalOrPopup(rawUrl) {
+    const url = safeUrl(rawUrl);
+    if (!url) { showToast('Enter a valid https:// URL.'); return; }
+    if (isNativeApkBrowser()) {
+      window.DaylogBrowser.open(url);
+      return;
+    }
+    window.open(url, 'daylog_browser', 'width=1120,height=780,noopener,noreferrer');
+  }
+
+  function openBuiltInBrowser(initialUrl = '') {
+    const activeMonth = ui.contentMonth !== 'all' ? ui.contentMonth : toMonthKey(todayKey());
+    const sheetUrl = state.sheets.monthlyCalendars[activeMonth]?.sheetUrl || state.sheets.calendarUrl || '';
+    const url = initialUrl || sheetUrl || 'https://accounts.google.com/';
+
+    if (isNativeApkBrowser() && initialUrl) {
+      window.DaylogBrowser.open(initialUrl);
+      return;
+    }
+
+    $('browserModeBadge').textContent = isNativeApkBrowser() ? 'Android In-App Browser' : 'Web Browser';
+    $('browserUrlInput').value = url;
+    $('browserNoticeText').textContent = isNativeApkBrowser()
+      ? 'Native Android in-app browser enabled — Google Sign-In & Sheets edit right inside the app!'
+      : 'Google Docs preview inline below. Google blocks embedding Sign-In & Sheets edit frames in regular browsers — tap "Open in Window ↗" to sign in, or click "↓ Read IDs" to load a Sheet straight into Daylog.';
+    renderBrowserTarget(url);
+    openModal('browserModal');
+  }
+
+  function renderBrowserTarget(rawUrl) {
+    const url = safeUrl(rawUrl);
+    const hasSheet = Boolean(url && extractSpreadsheetId(url));
+    const docId = url ? extractDocId(url) : '';
+    $('browserReadSheetBtn').classList.toggle('hidden', !hasSheet);
+    $('browserFallbackReadBtn').classList.toggle('hidden', !hasSheet);
+
+    const iframe = $('browserIframe');
+    const fallback = $('browserWebFallback');
+
+    if (docId) {
+      iframe.setAttribute('src', `https://docs.google.com/document/d/${docId}/preview`);
+      iframe.classList.remove('hidden');
+      fallback.classList.add('hidden');
+      return;
+    }
+
+    // Google Sign-In and Sheets editor block iframe embedding in normal browsers (X-Frame-Options)
+    iframe.setAttribute('src', 'about:blank');
+    iframe.classList.add('hidden');
+    fallback.classList.remove('hidden');
+    if (url && /accounts\.google\.com/i.test(url)) {
+      $('browserFallbackTitle').textContent = 'Sign in to Google';
+      $('browserFallbackDesc').textContent = 'Tap below to open Google Sign-In. On Android APK it stays right inside the app; on desktop/iOS it opens a clean popup window and keeps your session in this browser.';
+      $('browserLaunchActionBtn').textContent = isNativeApkBrowser() ? 'Open Google Sign-In Inside App' : 'Open Google Sign-In Window ↗';
+    } else if (hasSheet) {
+      $('browserFallbackTitle').textContent = 'Google Sheet Ready';
+      $('browserFallbackDesc').textContent = 'Click "↓ Read IDs into App" to import every Content ID, Headline, and Script Link immediately — or open the sheet to edit/sign in.';
+      $('browserLaunchActionBtn').textContent = isNativeApkBrowser() ? 'Open Sheet Inside App' : 'Open Sheet Window ↗';
+    } else {
+      $('browserFallbackTitle').textContent = 'Open Link';
+      $('browserFallbackDesc').textContent = 'Open this URL in the built-in Android browser or a popup window.';
+      $('browserLaunchActionBtn').textContent = isNativeApkBrowser() ? 'Open Inside App' : 'Open Window ↗';
+    }
+  }
+
   async function testSheetConnection() {
     const activeMonth = ui.contentMonth !== 'all' ? ui.contentMonth : toMonthKey(todayKey());
     const cfg = state.sheets.monthlyCalendars[activeMonth] || {};
     const url = cfg.webhookUrl || state.sheets.webhookUrl;
     if (!url) {
-      showToast('Paste an Apps Script Web App URL first.');
+      showToast('Paste an Apps Script Web App URL (https://script.google.com/...) first.');
+      return;
+    }
+    if (extractSpreadsheetId(url)) {
+      showToast('That is a normal Google Sheet URL — reading its Content IDs directly instead!');
+      importSheetIntoMonth(activeMonth, url, cfg.tabName || 'TikTok Calendar');
       return;
     }
     ui.isSyncing = true;
@@ -990,9 +1121,9 @@ function jsonOut(obj) {
             <input type="url" class="field-input" data-map-field="sheetUrl" value="${escapeHtml(cfg.sheetUrl)}" placeholder="Sheet URL">
             <button type="button" class="tag-remove-btn" data-remove-month-map="${m}" title="Remove mapping" ${months.length <= 1 ? 'disabled style="opacity:0.3"' : ''}>×</button>
           </div>
-          <div class="input-with-btn" style="margin-top:6px">
-            <input type="url" class="field-input mono" style="font-size:11.5px" data-map-field="webhookUrl" value="${escapeHtml(cfg.webhookUrl || '')}" placeholder="Optional Apps Script URL (for auto-write)">
-            <button type="button" class="btn btn-secondary btn-xs" data-read-month-sheet="${m}">Read Sheet</button>
+          <div class="input-with-btn" style="margin-top:5px">
+            <input type="url" class="field-input mono" style="font-size:11.5px" data-map-field="webhookUrl" value="${escapeHtml(cfg.webhookUrl || '')}" placeholder="Optional ${escapeHtml(formatMonthTabLabel(m))} Apps Script URL (.../exec)">
+            <button type="button" class="btn btn-purple btn-xs" data-read-month-sheet="${m}" title="Read Content IDs directly from this month's Sheet URL">↓ Read IDs</button>
           </div>
         </div>
       `;
@@ -1279,130 +1410,6 @@ function jsonOut(obj) {
     });
   }
 
-  /* ==================== DIRECT GOOGLE SHEET READER (JSONP, ZERO CORS) ==================== */
-  function extractSheetId(url) {
-    const m = String(url || '').match(/\/spreadsheets\/d\/([a-zA-Z0-9_-]+)/);
-    return m ? m[1] : '';
-  }
-
-  function formatSheetPreviewUrl(url) {
-    const s = String(url || '').trim();
-    if (!s) return '';
-    const sheetId = extractSheetId(s);
-    if (sheetId && /\/spreadsheets\/d\//.test(s)) {
-      return `https://docs.google.com/spreadsheets/d/${sheetId}/edit?embedded=true`;
-    }
-    const docMatch = s.match(/\/document\/d\/([a-zA-Z0-9_-]+)/);
-    if (docMatch) {
-      return `https://docs.google.com/document/d/${docMatch[1]}/preview`;
-    }
-    return s;
-  }
-
-  function loadSheetJsonp(sheetUrl, tabName = 'TikTok Calendar') {
-    return new Promise((resolve, reject) => {
-      const sheetId = extractSheetId(sheetUrl);
-      if (!sheetId) {
-        reject(new Error('Invalid Google Sheet URL (missing /spreadsheets/d/... ID).'));
-        return;
-      }
-      const cbName = `__daylogGviz_${Date.now()}_${Math.floor(Math.random() * 10000)}`;
-      const script = document.createElement('script');
-      let done = false;
-      const cleanup = () => {
-        if (done) return;
-        done = true;
-        clearTimeout(timer);
-        try { delete window[cbName]; } catch { window[cbName] = undefined; }
-        if (script.parentNode) script.parentNode.removeChild(script);
-      };
-      const timer = setTimeout(() => {
-        cleanup();
-        reject(new Error('Timed out reading Sheet. Check sharing is "Anyone with the link can view", or open in Built-in Browser.'));
-      }, 12000);
-
-      window[cbName] = json => {
-        cleanup();
-        if (!json || json.status === 'error') {
-          const msg = json?.errors?.[0]?.detailed_message || json?.errors?.[0]?.message || 'Could not read sheet tab.';
-          reject(new Error(msg));
-          return;
-        }
-        const cols = (json.table?.cols || []).map(c => String(c.label || c.id || '').trim().toLowerCase());
-        const rows = (json.table?.rows || []).map(r => {
-          const obj = {};
-          cols.forEach((h, i) => {
-            const cell = r.c && r.c[i];
-            if (!cell) { obj[h] = ''; return; }
-            obj[h] = cell.f != null ? String(cell.f) : (cell.v != null ? String(cell.v) : '');
-          });
-          return obj;
-        });
-        resolve(rows);
-      };
-
-      const encodedTab = encodeURIComponent(tabName || 'TikTok Calendar');
-      script.src = `https://docs.google.com/spreadsheets/d/${sheetId}/gviz/tq?tqx=responseHandler:${cbName}&sheet=${encodedTab}`;
-      script.onerror = () => {
-        cleanup();
-        reject(new Error('Blocked or private sheet. Ensure "Anyone with the link can view" is turned on, or use Paste Rows.'));
-      };
-      document.head.appendChild(script);
-    });
-  }
-
-  async function importFromDirectSheetUrl(sheetUrl, tabName, monthKey, silentPreview = false) {
-    const cleanUrl = String(sheetUrl || '').trim();
-    if (!cleanUrl) { showToast('Paste a Google Sheet URL first.'); return; }
-    const tab = String(tabName || 'TikTok Calendar').trim();
-    const targetMonth = monthKey || (ui.contentMonth !== 'all' ? ui.contentMonth : toMonthKey(todayKey()));
-    showToast(`Reading ${tab}…`);
-    try {
-      const rawObjs = await loadSheetJsonp(cleanUrl, tab);
-      const parsed = rawObjs.map(obj => mapRowObjectToScript(obj, targetMonth)).filter(Boolean);
-      if (parsed.length === 0) {
-        showToast(`⚠ No Content IDs found in "${tab}". Check the tab name.`);
-        return;
-      }
-      if (!state.sheets.monthlyCalendars[targetMonth]) {
-        state.sheets.monthlyCalendars[targetMonth] = { tabName: tab, sheetUrl: cleanUrl, webhookUrl: '' };
-      } else {
-        state.sheets.monthlyCalendars[targetMonth].sheetUrl = cleanUrl;
-        state.sheets.monthlyCalendars[targetMonth].tabName = tab;
-      }
-      if (silentPreview) {
-        const { added, updated } = upsertScripts(parsed, true);
-        state.settings.isSample = false;
-        ui.contentMonth = targetMonth;
-        saveState();
-        updateSyncUI();
-        renderContentView();
-        showToast(`Loaded ${formatMonthTabLabel(targetMonth)}: ${added} added, ${updated} updated ✓`);
-      } else {
-        renderSheetImportPreview(parsed);
-        showToast(`Found ${parsed.length} IDs in "${tab}" — click Import Scripts!`);
-      }
-    } catch (err) {
-      showToast(`⚠ ${err.message || err}`);
-    }
-  }
-
-  function openInAppBrowser(url) {
-    const target = String(url || '').trim();
-    const activeM = ui.contentMonth !== 'all' ? ui.contentMonth : toMonthKey(todayKey());
-    const defaultUrl = target || state.sheets.monthlyCalendars[activeM]?.sheetUrl || state.sheets.reportUrl || 'https://docs.google.com/';
-    const embedUrl = formatSheetPreviewUrl(defaultUrl);
-    $('browserUrlInput').value = defaultUrl;
-    $('browserExternalLink').href = safeUrl(defaultUrl) || 'https://docs.google.com/';
-    if (/accounts\.google\.com/i.test(defaultUrl)) {
-      $('browserHintNote').innerHTML = 'Google blocks sign-in inside iframes — click <strong>Open ↗</strong> to sign in safely.';
-    } else {
-      $('browserHintNote').innerHTML = 'Sheets &amp; Docs load inline here. For Google login, use <strong>Open ↗</strong>.';
-    }
-    $('inAppBrowserFrame').setAttribute('src', safeUrl(embedUrl) ? embedUrl : 'about:blank');
-    openModal('browserModal');
-  }
-
   /* ==================== SMART COMMAND AUTOMATION ==================== */
   function resolveScriptToken(token) {
     const raw = String(token || '').trim().toUpperCase();
@@ -1469,9 +1476,6 @@ function jsonOut(obj) {
   function parseQuickCommand(rawInput) {
     const raw = String(rawInput || '').trim();
     if (!raw) return null;
-    if (/^https?:\/\/docs\.google\.com\/spreadsheets\/d\//i.test(raw)) {
-      return { kind: 'sheet_url', url: raw, raw };
-    }
 
     const durRes = parseCommandDuration(raw);
     const dateRes = parseCommandDate(durRes.cleaned);
@@ -1579,9 +1583,7 @@ function jsonOut(obj) {
     }
 
     preview.classList.remove('hidden');
-    if (parsed.kind === 'sheet_url') {
-      preview.innerHTML = `<span class="cmd-preview-pill">Google Sheet detected</span> <span>Press Enter to auto-read IDs, Headlines &amp; Script Links from <code>TikTok Calendar</code></span>`;
-    } else if (parsed.kind === 'open') {
+    if (parsed.kind === 'open') {
       preview.innerHTML = `<span class="cmd-preview-pill editing">Open Script</span> <span class="mono">${escapeHtml(parsed.scripts[0].code)}</span> <span>${escapeHtml(parsed.scripts[0].title.slice(0, 44))}</span>`;
     } else if (parsed.kind === 'scripts') {
       const cls = parsed.stage === 'shoot' ? 'shoot' : (parsed.stage === 'editing' ? 'editing' : '');
@@ -1623,13 +1625,6 @@ function jsonOut(obj) {
     e.preventDefault();
     const parsed = parseQuickCommand($('quickCmdInput').value);
     if (!parsed) return;
-
-    if (parsed.kind === 'sheet_url') {
-      $('quickCmdInput').value = '';
-      renderQuickCmdLiveUI();
-      importFromDirectSheetUrl(parsed.url, 'TikTok Calendar', ui.contentMonth !== 'all' ? ui.contentMonth : toMonthKey(todayKey()), true);
-      return;
-    }
 
     if (parsed.kind === 'no_match') {
       showToast(`⚠ Error: Content ID “${parsed.query || parsed.raw}” not found in Dec 2026 or Jan 2027.`);
@@ -2442,7 +2437,7 @@ function jsonOut(obj) {
     };
   }
 
-  function parseSheetText(text) {
+  function parseSheetText(text, forcedMonth = null) {
     const clean = text.trim();
     if (!clean) return [];
     const firstLine = clean.split(/\r?\n/)[0];
@@ -2450,7 +2445,7 @@ function jsonOut(obj) {
     const rows = parseDelimited(clean, delim);
     if (rows.length < 2) return [];
     const headers = rows[0].map(h => String(h).trim().toLowerCase());
-    const defMonth = $('importDefaultMonth').value || toMonthKey(todayKey());
+    const defMonth = forcedMonth || $('importDefaultMonth').value || toMonthKey(todayKey());
     return rows.slice(1)
       .filter(r => r.some(c => String(c).trim() !== ''))
       .map(r => {
@@ -3276,7 +3271,7 @@ function jsonOut(obj) {
     $(id).classList.add('hidden');
   }
   function isAnyModalOpen() {
-    return ['readerModal', 'syncModal', 'scriptModal', 'importSheetModal', 'editModal', 'settingsModal', 'shortcutsModal']
+    return ['browserModal', 'readerModal', 'syncModal', 'scriptModal', 'importSheetModal', 'editModal', 'settingsModal', 'shortcutsModal']
       .some(id => !$(id).classList.contains('hidden'));
   }
 
@@ -3355,33 +3350,51 @@ function jsonOut(obj) {
       openModal('syncModal');
     });
     $('settingsBtn').addEventListener('click', () => { renderSettingsModal(); openModal('settingsModal'); });
-    $('openBrowserBtn').addEventListener('click', () => openInAppBrowser(''));
+    $('topbarSyncBtn').addEventListener('click', () => { renderSyncModal(); openModal('syncModal'); });
+    $('topbarBrowserBtn').addEventListener('click', () => openBuiltInBrowser(''));
+    $('deviceBannerGoogleBtn').addEventListener('click', () => openBuiltInBrowser('https://accounts.google.com/'));
+    $('accountGoogleSignInBtn').addEventListener('click', () => openBuiltInBrowser('https://accounts.google.com/'));
     $('browserUrlForm').addEventListener('submit', e => {
       e.preventDefault();
-      openInAppBrowser($('browserUrlInput').value.trim());
+      const raw = $('browserUrlInput').value.trim();
+      if (!raw) return;
+      const url = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+      $('browserUrlInput').value = url;
+      if (isNativeApkBrowser() && !extractDocId(url)) {
+        window.DaylogBrowser.open(url);
+      } else {
+        renderBrowserTarget(url);
+      }
     });
-    $('browserReloadBtn').addEventListener('click', () => {
-      openInAppBrowser($('browserUrlInput').value.trim());
+    $('browserOpenPopupBtn').addEventListener('click', () => openExternalOrPopup($('browserUrlInput').value.trim()));
+    $('browserLaunchActionBtn').addEventListener('click', () => openExternalOrPopup($('browserUrlInput').value.trim()));
+    $('browserReadSheetBtn').addEventListener('click', () => {
+      const activeMonth = ui.contentMonth !== 'all' ? ui.contentMonth : toMonthKey(todayKey());
+      importSheetIntoMonth(activeMonth, $('browserUrlInput').value.trim(), state.sheets.monthlyCalendars[activeMonth]?.tabName || 'TikTok Calendar');
+    });
+    $('browserFallbackReadBtn').addEventListener('click', () => {
+      const activeMonth = ui.contentMonth !== 'all' ? ui.contentMonth : toMonthKey(todayKey());
+      importSheetIntoMonth(activeMonth, $('browserUrlInput').value.trim(), state.sheets.monthlyCalendars[activeMonth]?.tabName || 'TikTok Calendar');
+    });
+    $('browserBookmarks').addEventListener('click', e => {
+      const chip = e.target.closest('[data-browser-url]');
+      if (!chip) return;
+      $('browserUrlInput').value = chip.dataset.browserUrl;
+      renderBrowserTarget(chip.dataset.browserUrl);
     });
     $('bmActiveSheetBtn').addEventListener('click', () => {
-      const m = ui.contentMonth !== 'all' ? ui.contentMonth : toMonthKey(todayKey());
-      const url = state.sheets.monthlyCalendars[m]?.sheetUrl || state.sheets.calendarUrl || '';
-      if (!url) { showToast('No sheet URL saved for this month yet.'); return; }
-      openInAppBrowser(url);
+      const activeMonth = ui.contentMonth !== 'all' ? ui.contentMonth : toMonthKey(todayKey());
+      const u = state.sheets.monthlyCalendars[activeMonth]?.sheetUrl || state.sheets.calendarUrl || '';
+      if (!u) { showToast('Add a Sheet URL under Sheets first.'); return; }
+      $('browserUrlInput').value = u;
+      renderBrowserTarget(u);
     });
     $('bmReportSheetBtn').addEventListener('click', () => {
-      const url = state.sheets.reportUrl || state.sheets.calendarUrl || '';
-      if (!url) { showToast('No report sheet URL saved yet.'); return; }
-      openInAppBrowser(url);
+      const u = state.sheets.reportUrl || state.sheets.calendarUrl || '';
+      if (!u) { showToast('Add a Report Sheet URL under Sheets first.'); return; }
+      $('browserUrlInput').value = u;
+      renderBrowserTarget(u);
     });
-    $('bmGoogleSignInBtn').addEventListener('click', () => {
-      window.open('https://accounts.google.com/', '_blank', 'noopener,noreferrer');
-    });
-    document.querySelectorAll('[data-close-modal="browserModal"]').forEach(btn => {
-      btn.addEventListener('click', () => $('inAppBrowserFrame').setAttribute('src', 'about:blank'));
-    });
-
-    $('topbarSyncBtn').addEventListener('click', () => { renderSyncModal(); openModal('syncModal'); });
     $('deviceBannerConnectBtn').addEventListener('click', () => { renderSyncModal(); openModal('syncModal'); });
     $('deviceBannerDismissBtn').addEventListener('click', () => {
       state.settings.deviceBannerDismissed = true;
@@ -3536,9 +3549,20 @@ function jsonOut(obj) {
 
     // Sync modal
     $('saveSyncWebhookBtn').addEventListener('click', () => {
-      state.sheets.webhookUrl = $('syncWebhookUrl').value.trim();
+      const rawUrl = $('syncWebhookUrl').value.trim();
+      if (rawUrl && extractSpreadsheetId(rawUrl)) {
+        const activeMonth = ui.contentMonth !== 'all' ? ui.contentMonth : toMonthKey(todayKey());
+        if (!state.sheets.monthlyCalendars[activeMonth]) state.sheets.monthlyCalendars[activeMonth] = { tabName: 'TikTok Calendar', sheetUrl: '', webhookUrl: '' };
+        state.sheets.monthlyCalendars[activeMonth].sheetUrl = rawUrl;
+        $('syncWebhookUrl').value = '';
+        saveState(); updateSyncUI(); renderSyncModal();
+        showToast('Saved as Sheet URL & reading Content IDs…');
+        importSheetIntoMonth(activeMonth, rawUrl, state.sheets.monthlyCalendars[activeMonth].tabName || 'TikTok Calendar');
+        return;
+      }
+      state.sheets.webhookUrl = rawUrl;
       state.sheets.reportUrl = $('syncReportUrl').value.trim();
-      state.sheets.reportTab = $('syncReportTab').value.trim() || 'Work Report';
+      state.sheets.reportTab = $('syncReportTab').value.trim() || 'JA — Junior Editor';
       state.sheets.lastSyncError = '';
       saveState(); updateSyncUI(); renderSyncModal();
       showToast(state.sheets.webhookUrl ? 'Saved Google Sheets webhook URL' : 'Webhook cleared (Local Mode)');
@@ -3566,7 +3590,7 @@ function jsonOut(obj) {
       if (readBtn) {
         const m = readBtn.dataset.readMonthSheet;
         const cfg = state.sheets.monthlyCalendars[m] || {};
-        importFromDirectSheetUrl(cfg.sheetUrl, cfg.tabName || 'TikTok Calendar', m, true);
+        importSheetIntoMonth(m, cfg.sheetUrl, cfg.tabName || 'TikTok Calendar');
         return;
       }
       const b = e.target.closest('[data-remove-month-map]');
@@ -3601,23 +3625,18 @@ function jsonOut(obj) {
       r.readAsText(f);
       e.target.value = '';
     });
-    $('fetchDirectSheetBtn').addEventListener('click', () => {
-      const url = $('directSheetUrlInput').value.trim();
-      const tab = $('directSheetTabInput').value.trim() || 'TikTok Calendar';
-      const month = $('importDefaultMonth').value || (ui.contentMonth !== 'all' ? ui.contentMonth : toMonthKey(todayKey()));
-      importFromDirectSheetUrl(url, tab, month, false);
-    });
     $('fetchPublishedCsvBtn').addEventListener('click', async () => {
       const url = $('publishedCsvUrlInput').value.trim();
-      if (!url) return;
+      if (!url) { showToast('Paste a Google Sheet URL or CSV URL first.'); return; }
+      const tab = ($('importSheetTabName')?.value || 'TikTok Calendar').trim();
+      const targetMonth = $('importDefaultMonth').value || toMonthKey(todayKey());
       state.sheets.publishedCsvUrl = url; saveState();
       try {
-        const res = await fetch(url);
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        renderSheetImportPreview(parseSheetText(await res.text()));
-        showToast('Fetched published CSV');
-      } catch {
-        showToast('Could not fetch URL (sheet may be private). Use Paste Rows instead.');
+        const rows = await readScriptsFromGoogleSheetUrl(url, tab, targetMonth);
+        renderSheetImportPreview(rows);
+        showToast(`✓ Read ${rows.length} Content IDs from "${tab}"`);
+      } catch (err) {
+        showToast(`⚠ ${err.message || 'Could not read Sheet'}`);
       }
     });
     $('downloadTemplateCsvBtn').addEventListener('click', () => {
@@ -3840,7 +3859,6 @@ function jsonOut(obj) {
         return;
       }
       if (e.key === 'Escape') {
-        $('inAppBrowserFrame').setAttribute('src', 'about:blank');
         ['browserModal','readerModal','syncModal','scriptModal','importSheetModal','editModal','settingsModal','shortcutsModal'].forEach(closeModal);
         return;
       }

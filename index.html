@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>Daylog Studio V2.1 — Script, Shoot &amp; Edit Tracker</title>
+  <title>Daylog Studio V2.0 — Script, Shoot &amp; Edit Tracker</title>
   <meta name="theme-color" content="#08090f">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -91,10 +91,10 @@
         </nav>
 
         <div class="topbar-actions">
-          <button type="button" class="icon-btn" id="openBrowserBtn" title="Built-in browser (Sheets / Docs)" aria-label="Built-in browser">
+          <button type="button" class="icon-btn" id="topbarBrowserBtn" title="Built-in Browser (Sheets &amp; Google Sign-In)" aria-label="Built-in Browser">
             <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="10" cy="10" r="7.5"/>
-              <path d="M2.8 10h14.4M10 2.5a11.5 11.5 0 0 1 0 15M10 2.5a11.5 11.5 0 0 0 0 15"/>
+              <path d="M2.5 10h15M10 2.5a11 11 0 0 1 0 15M10 2.5a11 11 0 0 0 0 15"/>
             </svg>
           </button>
           <button type="button" class="sync-pill" id="topbarSyncBtn" title="Google Sheets auto-sync setup &amp; queue">
@@ -138,7 +138,7 @@
           <span>Sign in to Google in this browser and connect your Sheet / Apps Script link to auto-write into <code>JA — Junior Editor</code>.</span>
         </div>
         <div class="device-banner-actions">
-          <a href="https://accounts.google.com/" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">Sign in to Google ↗</a>
+          <button type="button" class="btn btn-secondary btn-sm" id="deviceBannerGoogleBtn">Sign in to Google</button>
           <button type="button" class="btn btn-primary btn-sm" id="deviceBannerConnectBtn">Add Sheet Link</button>
           <button type="button" class="icon-btn" id="deviceBannerDismissBtn" title="Dismiss on this device" aria-label="Dismiss">
             <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 5l10 10M15 5L5 15"/></svg>
@@ -826,7 +826,7 @@
               <strong style="font-size:13px">Google Account &amp; This Device</strong>
               <p class="settings-desc" style="margin:2px 0 0">Google logins stay in your browser (Daylog never stores passwords). On a new device, sign in to Google once and open your private Setup Link.</p>
             </div>
-            <a href="https://accounts.google.com/" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">Open Google Sign-In ↗</a>
+            <button type="button" class="btn btn-secondary btn-sm" id="accountGoogleSignInBtn">Open Google Sign-In</button>
           </div>
           <div class="form-grid-2" style="margin-top:10px">
             <div>
@@ -1048,37 +1048,13 @@
       </div>
       <div class="modal-body">
         <div class="segmented-control full" role="tablist" aria-label="Import source">
-          <button type="button" class="seg-btn active" data-import-tab="link">Sheet Link (Instant)</button>
-          <button type="button" class="seg-btn" data-import-tab="paste">Paste Rows</button>
+          <button type="button" class="seg-btn active" data-import-tab="paste">Paste Rows</button>
           <button type="button" class="seg-btn" data-import-tab="csv">Upload CSV</button>
+          <button type="button" class="seg-btn" data-import-tab="link">Google Sheet URL</button>
         </div>
 
-        <div id="importTabLink" class="import-pane">
-          <div class="form-row">
-            <label class="field-label" for="directSheetUrlInput">Google Sheet Link (auto-reads all IDs, Headlines &amp; Script Links — no Apps Script needed)</label>
-            <div class="input-with-btn">
-              <input type="url" id="directSheetUrlInput" class="field-input" placeholder="https://docs.google.com/spreadsheets/d/.../edit?usp=sharing">
-              <button type="button" class="btn btn-primary btn-sm" id="fetchDirectSheetBtn">Read Sheet</button>
-            </div>
-          </div>
-          <div class="form-grid-2" style="margin-top:8px">
-            <div>
-              <label class="field-label" for="directSheetTabInput">Tab Name</label>
-              <input type="text" id="directSheetTabInput" class="field-input mono" value="TikTok Calendar" placeholder="TikTok Calendar">
-            </div>
-            <div>
-              <label class="field-label" for="publishedCsvUrlInput">Or Published CSV URL (optional)</label>
-              <div class="input-with-btn">
-                <input type="url" id="publishedCsvUrlInput" class="field-input" placeholder="https://.../pub?output=csv">
-                <button type="button" class="btn btn-secondary btn-sm" id="fetchPublishedCsvBtn">CSV</button>
-              </div>
-            </div>
-          </div>
-          <p class="settings-desc" style="margin-top:8px">Tip: Sharing must be <strong>Anyone with the link can view</strong>. If private, open the sheet in the <strong>Built-in Browser</strong> or paste rows under <strong>Paste Rows</strong>.</p>
-        </div>
-
-        <div id="importTabPaste" class="import-pane hidden">
-          <p class="settings-desc">Select rows (with headers) in your Google Sheet, press <kbd>⌘C</kbd>, and paste here. Auto-matches <code>Content ID</code>, <code>Headline</code>, <code>Script Link</code>, <code>Creator</code>, <code>Status</code>, <code>Date</code>.</p>
+        <div id="importTabPaste" class="import-pane">
+          <p class="settings-desc">Select rows (with headers) in your Google Sheet, press <kbd>⌘C</kbd>, and paste here. Auto-matches <code>ID</code>, <code>Title</code>, <code>Script</code>, <code>Sent By</code>, <code>Platform</code>, <code>Shoot Date</code>, <code>Edit Date</code>, <code>Status</code>, <code>Notes</code>, <code>Link</code>.</p>
           <textarea id="pasteSheetInput" class="field-textarea mono-area" rows="6" placeholder="ID&#9;Title&#9;Sent By&#9;Platform&#9;Script&#10;JAN-001&#9;New Year Tips&#9;Content Writer&#9;Reel&#9;[HOOK] Start fresh..."></textarea>
         </div>
 
@@ -1088,6 +1064,21 @@
             <input type="file" id="importCsvFileInput" accept=".csv,text/csv,.tsv">
             <span>Click to select a CSV file from your computer</span>
           </label>
+        </div>
+
+        <div id="importTabLink" class="import-pane hidden">
+          <div class="form-row">
+            <label class="field-label" for="publishedCsvUrlInput">Paste any Google Sheet URL (shared via link) or Published CSV URL</label>
+            <div class="input-with-btn">
+              <input type="url" id="publishedCsvUrlInput" class="field-input" placeholder="https://docs.google.com/spreadsheets/d/.../edit">
+              <button type="button" class="btn btn-primary btn-sm" id="fetchPublishedCsvBtn">Read Sheet</button>
+            </div>
+            <div class="form-row" style="margin-top:8px">
+              <label class="field-label" for="importSheetTabName">Tab name (default: <code>TikTok Calendar</code>)</label>
+              <input type="text" id="importSheetTabName" class="field-input mono" value="TikTok Calendar" placeholder="TikTok Calendar">
+            </div>
+            <p class="settings-desc" style="margin-top:6px">Works directly with normal link-shared Google Sheet URLs! If the sheet is private, use <strong>Built-in Browser</strong> or <strong>Paste Rows</strong>.</p>
+          </div>
         </div>
 
         <div class="import-options-row">
@@ -1270,34 +1261,6 @@
     </div>
   </div>
 
-  <!-- ==================== BUILT-IN BROWSER MODAL ==================== -->
-  <div id="browserModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="browserModalTitle">
-    <div class="modal-card modal-browser">
-      <div class="browser-toolbar">
-        <button type="button" class="icon-btn" id="browserReloadBtn" title="Reload page" aria-label="Reload">
-          <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16.5 10a6.5 6.5 0 1 1-1.9-4.6M16.5 3.5v3.5H13"/></svg>
-        </button>
-        <form id="browserUrlForm" class="browser-url-form" autocomplete="off">
-          <input type="url" id="browserUrlInput" class="field-input mono browser-url-input" placeholder="https://docs.google.com/spreadsheets/d/..." aria-label="Browser URL">
-          <button type="submit" class="btn btn-primary btn-sm">Go</button>
-        </form>
-        <a href="#" id="browserExternalLink" class="btn btn-secondary btn-sm" target="_blank" rel="noopener noreferrer" title="Open in system browser (best for Google Sign-In)">Open ↗</a>
-        <button type="button" class="icon-btn" data-close-modal="browserModal" aria-label="Close browser">
-          <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 5l10 10M15 5L5 15"/></svg>
-        </button>
-      </div>
-      <div class="browser-bookmarks">
-        <button type="button" class="cmd-hint-chip" id="bmActiveSheetBtn">Active Sheet</button>
-        <button type="button" class="cmd-hint-chip" id="bmReportSheetBtn">Report Sheet</button>
-        <button type="button" class="cmd-hint-chip" id="bmGoogleSignInBtn">Sign in (Browser Tab ↗)</button>
-        <span class="browser-note" id="browserHintNote">Sheets &amp; Docs load inline here. For Google login, use <strong>Open ↗</strong> to avoid Google's iframe block.</span>
-      </div>
-      <div class="browser-frame-wrap">
-        <iframe id="inAppBrowserFrame" class="browser-iframe" title="Daylog Built-in Browser" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"></iframe>
-      </div>
-    </div>
-  </div>
-
   <!-- ==================== GUIDE & SHORTCUTS MODAL ==================== -->
   <div id="shortcutsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="shortcutsModalTitle">
     <div class="modal-card modal-wide">
@@ -1400,6 +1363,52 @@
           <span class="muted-meta">Tip: press <kbd>?</kbd> anytime to reopen this guide.</span>
           <button type="button" class="btn btn-secondary btn-sm" data-close-modal="shortcutsModal">Done</button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== BUILT-IN BROWSER MODAL ==================== -->
+  <div id="browserModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="browserModalTitle">
+    <div class="modal-card modal-reader modal-browser">
+      <div class="browser-toolbar">
+        <div class="browser-title-row">
+          <h2 id="browserModalTitle" class="modal-title" style="font-size:14.5px">Built-in Browser</h2>
+          <span id="browserModeBadge" class="platform-pill">Web Mode</span>
+        </div>
+        <div class="btn-group">
+          <button type="button" class="btn btn-secondary btn-xs" id="browserOpenPopupBtn">Open Window ↗</button>
+          <button type="button" class="icon-btn" data-close-modal="browserModal" aria-label="Close">
+            <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 5l10 10M15 5L5 15"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <form id="browserUrlForm" class="browser-url-bar" autocomplete="off">
+        <input type="url" id="browserUrlInput" class="field-input mono" placeholder="Paste Google Sheet, Google Doc, or https:// URL…" aria-label="Browser URL">
+        <button type="submit" class="btn btn-primary btn-sm">Go</button>
+        <button type="button" class="btn btn-purple btn-sm hidden" id="browserReadSheetBtn">↓ Read IDs</button>
+      </form>
+
+      <div class="browser-bookmarks" id="browserBookmarks">
+        <button type="button" class="cmd-hint-chip" data-browser-url="https://accounts.google.com/">Google Sign-In</button>
+        <button type="button" class="cmd-hint-chip" id="bmActiveSheetBtn">Active Month Sheet</button>
+        <button type="button" class="cmd-hint-chip" id="bmReportSheetBtn">JA — Junior Editor</button>
+      </div>
+
+      <div id="browserNoticeBar" class="browser-notice-bar">
+        <span id="browserNoticeText">Google Docs preview right here. For Google Sign-In &amp; Sheets editing, Android APK uses a native in-app WebView; regular browsers open a focused popup window for security.</span>
+      </div>
+
+      <div class="browser-viewport" id="browserViewport">
+        <div id="browserWebFallback" class="browser-fallback">
+          <h3 class="empty-title" id="browserFallbackTitle">Ready to browse Google Sheets &amp; Sign-In</h3>
+          <p class="empty-desc" id="browserFallbackDesc">Paste a link-shared Google Sheet URL above and click <strong>↓ Read IDs</strong> to load scripts straight into the app, or open the page in a signed-in window.</p>
+          <div class="btn-group" style="justify-content:center;flex-wrap:wrap">
+            <button type="button" class="btn btn-primary" id="browserLaunchActionBtn">Open in Window ↗</button>
+            <button type="button" class="btn btn-secondary hidden" id="browserFallbackReadBtn">↓ Read IDs into App</button>
+          </div>
+        </div>
+        <iframe id="browserIframe" class="browser-iframe hidden" title="Built-in Browser Preview" sandbox="allow-scripts allow-same-origin allow-forms allow-popups"></iframe>
       </div>
     </div>
   </div>
