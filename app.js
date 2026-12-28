@@ -1899,7 +1899,7 @@ function jsonOut(obj) {
       });
       $('emptyBrowseAllBtn')?.addEventListener('click', () => { ui.contentScope = 'all'; renderContentView(); });
       $('emptySwitchAllBtn')?.addEventListener('click', () => { ui.contentScope = 'all'; renderContentView(); });
-      $('emptyImportSheetBtn')?.addEventListener('click', openImportSheetModal);
+      $('emptyImportSheetBtn')?.addEventListener('click', () => { renderSyncModal(); openModal('syncModal'); });
       $('emptyLoadSampleBtn')?.addEventListener('click', reloadSampleData);
       $('emptyClearContentBtn')?.addEventListener('click', clearContentFilters);
       return;
@@ -3351,10 +3351,10 @@ function jsonOut(obj) {
     });
     $('settingsBtn').addEventListener('click', () => { renderSettingsModal(); openModal('settingsModal'); });
     $('topbarSyncBtn').addEventListener('click', () => { renderSyncModal(); openModal('syncModal'); });
-    $('topbarBrowserBtn').addEventListener('click', () => openBuiltInBrowser(''));
-    $('deviceBannerGoogleBtn').addEventListener('click', () => openBuiltInBrowser('https://accounts.google.com/'));
-    $('accountGoogleSignInBtn').addEventListener('click', () => openBuiltInBrowser('https://accounts.google.com/'));
-    $('browserUrlForm').addEventListener('submit', e => {
+    $('topbarBrowserBtn')?.addEventListener('click', () => openBuiltInBrowser(''));
+    $('deviceBannerGoogleBtn')?.addEventListener('click', () => openBuiltInBrowser('https://accounts.google.com/'));
+    $('accountGoogleSignInBtn')?.addEventListener('click', () => openBuiltInBrowser('https://accounts.google.com/'));
+    $('browserUrlForm')?.addEventListener('submit', e => {
       e.preventDefault();
       const raw = $('browserUrlInput').value.trim();
       if (!raw) return;
@@ -3366,52 +3366,52 @@ function jsonOut(obj) {
         renderBrowserTarget(url);
       }
     });
-    $('browserOpenPopupBtn').addEventListener('click', () => openExternalOrPopup($('browserUrlInput').value.trim()));
-    $('browserLaunchActionBtn').addEventListener('click', () => openExternalOrPopup($('browserUrlInput').value.trim()));
-    $('browserReadSheetBtn').addEventListener('click', () => {
+    $('browserOpenPopupBtn')?.addEventListener('click', () => openExternalOrPopup($('browserUrlInput').value.trim()));
+    $('browserLaunchActionBtn')?.addEventListener('click', () => openExternalOrPopup($('browserUrlInput').value.trim()));
+    $('browserReadSheetBtn')?.addEventListener('click', () => {
       const activeMonth = ui.contentMonth !== 'all' ? ui.contentMonth : toMonthKey(todayKey());
       importSheetIntoMonth(activeMonth, $('browserUrlInput').value.trim(), state.sheets.monthlyCalendars[activeMonth]?.tabName || 'TikTok Calendar');
     });
-    $('browserFallbackReadBtn').addEventListener('click', () => {
+    $('browserFallbackReadBtn')?.addEventListener('click', () => {
       const activeMonth = ui.contentMonth !== 'all' ? ui.contentMonth : toMonthKey(todayKey());
       importSheetIntoMonth(activeMonth, $('browserUrlInput').value.trim(), state.sheets.monthlyCalendars[activeMonth]?.tabName || 'TikTok Calendar');
     });
-    $('browserBookmarks').addEventListener('click', e => {
+    $('browserBookmarks')?.addEventListener('click', e => {
       const chip = e.target.closest('[data-browser-url]');
       if (!chip) return;
       $('browserUrlInput').value = chip.dataset.browserUrl;
       renderBrowserTarget(chip.dataset.browserUrl);
     });
-    $('bmActiveSheetBtn').addEventListener('click', () => {
+    $('bmActiveSheetBtn')?.addEventListener('click', () => {
       const activeMonth = ui.contentMonth !== 'all' ? ui.contentMonth : toMonthKey(todayKey());
       const u = state.sheets.monthlyCalendars[activeMonth]?.sheetUrl || state.sheets.calendarUrl || '';
       if (!u) { showToast('Add a Sheet URL under Sheets first.'); return; }
       $('browserUrlInput').value = u;
       renderBrowserTarget(u);
     });
-    $('bmReportSheetBtn').addEventListener('click', () => {
+    $('bmReportSheetBtn')?.addEventListener('click', () => {
       const u = state.sheets.reportUrl || state.sheets.calendarUrl || '';
       if (!u) { showToast('Add a Report Sheet URL under Sheets first.'); return; }
       $('browserUrlInput').value = u;
       renderBrowserTarget(u);
     });
-    $('deviceBannerConnectBtn').addEventListener('click', () => { renderSyncModal(); openModal('syncModal'); });
-    $('deviceBannerDismissBtn').addEventListener('click', () => {
+    $('deviceBannerConnectBtn')?.addEventListener('click', () => { renderSyncModal(); openModal('syncModal'); });
+    $('deviceBannerDismissBtn')?.addEventListener('click', () => {
       state.settings.deviceBannerDismissed = true;
       saveState();
       updateSyncUI();
     });
-    $('profileNameInput').addEventListener('change', e => {
+    $('profileNameInput')?.addEventListener('change', e => {
       state.settings.profileName = e.target.value.trim() || 'Junior Editor';
       saveState();
     });
-    $('browserSignedInCheck').addEventListener('change', e => {
+    $('browserSignedInCheck')?.addEventListener('change', e => {
       state.settings.browserSignedIn = e.target.checked;
       saveState();
       updateSyncUI();
     });
-    $('copySetupLinkBtn').addEventListener('click', copyMultiDeviceSetupLink);
-    $('testWebhookBtn').addEventListener('click', testSheetConnection);
+    $('copySetupLinkBtn')?.addEventListener('click', copyMultiDeviceSetupLink);
+    $('testWebhookBtn')?.addEventListener('click', testSheetConnection);
     $('openSyncFromSideBtn').addEventListener('click', () => { renderSyncModal(); openModal('syncModal'); });
     $('openSyncFromReportsBtn').addEventListener('click', () => { renderSyncModal(); openModal('syncModal'); });
 
@@ -3462,7 +3462,7 @@ function jsonOut(obj) {
       updateSyncUI();
       renderContentView();
     });
-    $('openImportSheetBtn').addEventListener('click', openImportSheetModal);
+    $('openImportSheetBtn')?.addEventListener('click', openImportSheetModal);
     $('contentSearchInput').addEventListener('input', renderContentView);
     $('contentMonthFilter').addEventListener('change', e => { ui.contentMonth = e.target.value; updateSyncUI(); renderContentView(); });
     $('contentSenderFilter').addEventListener('change', renderContentView);

@@ -91,12 +91,6 @@
         </nav>
 
         <div class="topbar-actions">
-          <button type="button" class="icon-btn" id="topbarBrowserBtn" title="Built-in Browser (Sheets &amp; Google Sign-In)" aria-label="Built-in Browser">
-            <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="10" cy="10" r="7.5"/>
-              <path d="M2.5 10h15M10 2.5a11 11 0 0 1 0 15M10 2.5a11 11 0 0 0 0 15"/>
-            </svg>
-          </button>
           <button type="button" class="sync-pill" id="topbarSyncBtn" title="Google Sheets auto-sync setup &amp; queue">
             <span class="sync-dot" id="topbarSyncDot" aria-hidden="true"></span>
             <span id="topbarSyncLabel">Sheets</span>
@@ -131,20 +125,6 @@
     </header>
 
     <main class="main-container">
-      <!-- New Device / Google Sign-In Prompt Banner -->
-      <div id="newDeviceBanner" class="device-banner hidden" role="region" aria-label="Google account and device setup">
-        <div class="device-banner-text">
-          <strong>Using a new device?</strong>
-          <span>Sign in to Google in this browser and connect your Sheet / Apps Script link to auto-write into <code>JA — Junior Editor</code>.</span>
-        </div>
-        <div class="device-banner-actions">
-          <button type="button" class="btn btn-secondary btn-sm" id="deviceBannerGoogleBtn">Sign in to Google</button>
-          <button type="button" class="btn btn-primary btn-sm" id="deviceBannerConnectBtn">Add Sheet Link</button>
-          <button type="button" class="icon-btn" id="deviceBannerDismissBtn" title="Dismiss on this device" aria-label="Dismiss">
-            <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 5l10 10M15 5L5 15"/></svg>
-          </button>
-        </div>
-      </div>
 
       <!-- Active Live Timer Banner -->
       <div id="liveTimerBanner" class="live-timer-banner hidden" role="status" aria-live="polite">
@@ -191,12 +171,6 @@
           <div class="header-actions">
             <a href="#" id="openSheetShortcut" class="btn btn-ghost hidden" target="_blank" rel="noopener noreferrer">Calendar Sheet ↗</a>
             <a href="#" id="openReportSheetShortcut" class="btn btn-ghost hidden" target="_blank" rel="noopener noreferrer">Report Sheet ↗</a>
-            <button type="button" class="btn btn-secondary" id="openImportSheetBtn">
-              <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M10 3.5v9M6.5 9L10 12.5 13.5 9M4 14.5v1a1.5 1.5 0 0 0 1.5 1.5h9a1.5 1.5 0 0 0 1.5-1.5v-1"/>
-              </svg>
-              <span>Import Sheet</span>
-            </button>
             <button type="button" class="btn btn-primary" id="newScriptBtn">+ New Script</button>
           </div>
         </div>
@@ -820,32 +794,6 @@
         </button>
       </div>
       <div class="modal-body">
-        <div class="account-box">
-          <div class="account-box-top">
-            <div>
-              <strong style="font-size:13px">Google Account &amp; This Device</strong>
-              <p class="settings-desc" style="margin:2px 0 0">Google logins stay in your browser (Daylog never stores passwords). On a new device, sign in to Google once and open your private Setup Link.</p>
-            </div>
-            <button type="button" class="btn btn-secondary btn-sm" id="accountGoogleSignInBtn">Open Google Sign-In</button>
-          </div>
-          <div class="form-grid-2" style="margin-top:10px">
-            <div>
-              <label class="field-label" for="profileNameInput">Editor Name / Role</label>
-              <input type="text" id="profileNameInput" class="field-input" placeholder="Your Name — Junior Editor">
-            </div>
-            <div style="display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap">
-              <label class="check-row" style="height:36px">
-                <input type="checkbox" id="browserSignedInCheck">
-                <span>Signed in on this browser</span>
-              </label>
-            </div>
-          </div>
-          <div class="sync-action-row" style="margin-top:10px">
-            <button type="button" class="btn btn-secondary btn-sm" id="copySetupLinkBtn" title="Copies a link that auto-loads your sheet links on another device">Copy Multi-Device Setup Link</button>
-            <button type="button" class="btn btn-ghost btn-sm" id="testWebhookBtn">Test Connection</button>
-          </div>
-        </div>
-
         <div class="sync-status-banner" id="syncStatusBanner">
           <div>
             <strong id="syncBannerHeading">Not connected yet — events queued locally</strong>
@@ -1367,51 +1315,7 @@
     </div>
   </div>
 
-  <!-- ==================== BUILT-IN BROWSER MODAL ==================== -->
-  <div id="browserModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="browserModalTitle">
-    <div class="modal-card modal-reader modal-browser">
-      <div class="browser-toolbar">
-        <div class="browser-title-row">
-          <h2 id="browserModalTitle" class="modal-title" style="font-size:14.5px">Built-in Browser</h2>
-          <span id="browserModeBadge" class="platform-pill">Web Mode</span>
-        </div>
-        <div class="btn-group">
-          <button type="button" class="btn btn-secondary btn-xs" id="browserOpenPopupBtn">Open Window ↗</button>
-          <button type="button" class="icon-btn" data-close-modal="browserModal" aria-label="Close">
-            <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 5l10 10M15 5L5 15"/></svg>
-          </button>
-        </div>
-      </div>
-
-      <form id="browserUrlForm" class="browser-url-bar" autocomplete="off">
-        <input type="url" id="browserUrlInput" class="field-input mono" placeholder="Paste Google Sheet, Google Doc, or https:// URL…" aria-label="Browser URL">
-        <button type="submit" class="btn btn-primary btn-sm">Go</button>
-        <button type="button" class="btn btn-purple btn-sm hidden" id="browserReadSheetBtn">↓ Read IDs</button>
-      </form>
-
-      <div class="browser-bookmarks" id="browserBookmarks">
-        <button type="button" class="cmd-hint-chip" data-browser-url="https://accounts.google.com/">Google Sign-In</button>
-        <button type="button" class="cmd-hint-chip" id="bmActiveSheetBtn">Active Month Sheet</button>
-        <button type="button" class="cmd-hint-chip" id="bmReportSheetBtn">JA — Junior Editor</button>
-      </div>
-
-      <div id="browserNoticeBar" class="browser-notice-bar">
-        <span id="browserNoticeText">Google Docs preview right here. For Google Sign-In &amp; Sheets editing, Android APK uses a native in-app WebView; regular browsers open a focused popup window for security.</span>
-      </div>
-
-      <div class="browser-viewport" id="browserViewport">
-        <div id="browserWebFallback" class="browser-fallback">
-          <h3 class="empty-title" id="browserFallbackTitle">Ready to browse Google Sheets &amp; Sign-In</h3>
-          <p class="empty-desc" id="browserFallbackDesc">Paste a link-shared Google Sheet URL above and click <strong>↓ Read IDs</strong> to load scripts straight into the app, or open the page in a signed-in window.</p>
-          <div class="btn-group" style="justify-content:center;flex-wrap:wrap">
-            <button type="button" class="btn btn-primary" id="browserLaunchActionBtn">Open in Window ↗</button>
-            <button type="button" class="btn btn-secondary hidden" id="browserFallbackReadBtn">↓ Read IDs into App</button>
-          </div>
-        </div>
-        <iframe id="browserIframe" class="browser-iframe hidden" title="Built-in Browser Preview" sandbox="allow-scripts allow-same-origin allow-forms allow-popups"></iframe>
-      </div>
-    </div>
-  </div>
+  
 
   <!-- Floating Tooltip -->
   <div id="chartTooltip" class="chart-tooltip hidden" role="tooltip"></div>
