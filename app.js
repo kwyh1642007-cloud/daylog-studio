@@ -1730,6 +1730,12 @@ function jsonOut(obj) {
       preview.innerHTML = `<span class="cmd-preview-pill non-content">Non-Content · ${escapeHtml(parsed.typeLabel)}</span> <span>“${escapeHtml(parsed.title)}” · ${escapeHtml(parsed.dateLabel)}${dur} → Daily Log + Editor Report</span>`;
     }
 
+    // Hide unrelated script autocomplete when typing a Drive file/raw tag command
+    if (parsed.kind === 'drive_file') {
+      suggest.classList.add('hidden');
+      return;
+    }
+
     // Autocomplete suggestions for partial digits or ID prefix
     const lastTok = (val.trim().split(/[\s,]+/).pop() || '').toUpperCase();
     if (/^\d{1,3}$/.test(lastTok) || /^SNL-?/i.test(lastTok)) {
@@ -3640,13 +3646,14 @@ function jsonOut(obj) {
   }
 
   /* ==================== UTILITIES ==================== */
-  function openModal(id) { $(id).classList.remove('hidden'); }
+  function openModal(id) { const el = $(id); if (el) el.classList.remove('hidden'); }
   function closeModal(id) {
     if (id === 'readerModal') stopTeleprompter();
-    $(id).classList.add('hidden');
+    const el = $(id);
+    if (el) el.classList.add('hidden');
   }
   function isAnyModalOpen() {
-    return ['browserModal', 'readerModal', 'syncModal', 'scriptModal', 'importSheetModal', 'editModal', 'driveFileModal', 'settingsModal', 'shortcutsModal']
+    return ['readerModal', 'syncModal', 'scriptModal', 'importSheetModal', 'editModal', 'driveFileModal', 'settingsModal', 'shortcutsModal']
       .some(id => $(id) && !$(id).classList.contains('hidden'));
   }
 
@@ -4365,7 +4372,7 @@ function jsonOut(obj) {
         return;
       }
       if (e.key === 'Escape') {
-        ['browserModal','readerModal','syncModal','scriptModal','importSheetModal','editModal','driveFileModal','settingsModal','shortcutsModal'].forEach(closeModal);
+        ['readerModal','syncModal','scriptModal','importSheetModal','editModal','driveFileModal','settingsModal','shortcutsModal'].forEach(closeModal);
         return;
       }
       const readerOpen = !$('readerModal').classList.contains('hidden');
