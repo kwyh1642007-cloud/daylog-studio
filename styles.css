@@ -2243,6 +2243,270 @@ kbd {
   }
 }
 
+/* ==================== DRIVE FILES & RAWS VAULT ==================== */
+.drive-quick-card {
+  padding: 14px;
+  margin-bottom: 16px;
+  border-color: rgba(130, 118, 255, 0.3);
+  background: linear-gradient(135deg, rgba(79, 140, 255, 0.07), rgba(155, 107, 255, 0.05) 58%, rgba(255, 77, 102, 0.04));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.drive-quick-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.drive-quick-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  background: var(--brand-grad);
+  color: #fff;
+  flex-shrink: 0;
+}
+
+.drive-url-input {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+.drive-quick-meta {
+  display: grid;
+  grid-template-columns: 1.1fr 0.9fr 1.5fr;
+  gap: 8px;
+}
+
+.mono-select-full {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.dtag-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  display: inline-block;
+  flex-shrink: 0;
+}
+.dtag-dot.raw { background: var(--red); }
+.dtag-dot.broll { background: var(--purple); }
+.dtag-dot.audio { background: var(--blue); }
+.dtag-dot.graphics { background: #c084fc; }
+.dtag-dot.music { background: #38bdf8; }
+.dtag-dot.draft { background: var(--text-secondary); }
+.dtag-dot.final { background: #60a5fa; }
+.dtag-dot.other { background: var(--text-tertiary); }
+
+.drive-tag-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 2.5px 8px;
+  border-radius: var(--radius-full);
+  white-space: nowrap;
+}
+.drive-tag-badge.raw { background: var(--red-soft); color: var(--red); border: 1px solid rgba(255, 82, 102, 0.28); }
+.drive-tag-badge.broll { background: var(--purple-soft); color: var(--purple); border: 1px solid rgba(163, 116, 255, 0.28); }
+.drive-tag-badge.audio { background: var(--blue-soft); color: var(--blue); border: 1px solid rgba(82, 148, 255, 0.28); }
+.drive-tag-badge.graphics { background: rgba(192, 132, 252, 0.14); color: #c084fc; border: 1px solid rgba(192, 132, 252, 0.3); }
+.drive-tag-badge.music { background: rgba(56, 189, 248, 0.14); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.3); }
+.drive-tag-badge.draft { background: var(--surface-subtle); color: var(--text-secondary); border: 1px solid var(--border-strong); }
+.drive-tag-badge.final { background: rgba(96, 165, 250, 0.16); color: #60a5fa; border: 1px solid rgba(96, 165, 250, 0.35); }
+.drive-tag-badge.other { background: var(--surface-subtle); color: var(--text-tertiary); border: 1px solid var(--border); }
+
+[data-theme="light"] .drive-tag-badge.graphics { color: #7e22ce; }
+[data-theme="light"] .drive-tag-badge.music { color: #0284c7; }
+[data-theme="light"] .drive-tag-badge.final { color: #1d4ed8; }
+
+.drive-kind-chip {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+
+.drive-count-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid rgba(163, 116, 255, 0.28);
+  background: var(--purple-soft);
+  color: var(--purple);
+  font-size: 10.5px;
+  font-weight: 650;
+  padding: 1.5px 7px;
+  border-radius: var(--radius-full);
+  white-space: nowrap;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+.drive-count-chip:hover {
+  background: rgba(163, 116, 255, 0.24);
+  border-color: var(--purple);
+}
+
+.drive-files-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+  gap: 14px;
+}
+
+.drive-file-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 15px 16px;
+  box-shadow: var(--shadow-xs);
+  backdrop-filter: blur(12px);
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  transition: border-color 0.18s ease, transform 0.18s var(--ease-cinema), box-shadow 0.18s ease;
+}
+.drive-file-card:hover {
+  border-color: rgba(120, 130, 255, 0.36);
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-sm);
+}
+
+.drive-file-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.drive-file-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.drive-file-title {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 650;
+  color: var(--text);
+  line-height: 1.32;
+  word-break: break-word;
+}
+.drive-file-note {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  line-height: 1.48;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.drive-file-url {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-tertiary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.drive-file-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 9px;
+  border-top: 1px solid var(--border);
+  margin-top: auto;
+  flex-wrap: wrap;
+}
+
+/* Inline Files & Raws bar inside Script Reader Modal */
+.reader-files-bar {
+  padding: 10px 20px;
+  border-top: 1px solid var(--border);
+  background: var(--surface-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 200px;
+  overflow-y: auto;
+}
+.reader-files-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.reader-files-title-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.reader-file-form {
+  display: grid;
+  grid-template-columns: 1.4fr 0.8fr 1fr 1.2fr auto;
+  gap: 6px;
+  align-items: center;
+}
+.reader-file-form .field-input {
+  padding: 6px 9px;
+  font-size: 12px;
+}
+.reader-files-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.reader-file-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-elevated);
+  flex-wrap: wrap;
+}
+.reader-file-item-left {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  flex: 1;
+  flex-wrap: wrap;
+}
+.reader-file-item-label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+}
+.reader-file-item-note {
+  font-size: 11.5px;
+  color: var(--text-tertiary);
+}
+.reader-files-empty {
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
+
 /* ==================== TOOLTIP & TOAST ==================== */
 .chart-tooltip {
   position: fixed; z-index: 120; pointer-events: none;
@@ -2302,7 +2566,7 @@ kbd {
   .week-strip { gap: 4px; }
   .day-pill { padding: 7px 2px 6px; }
   .week-nav-btn { width: 20px; }
-  .extras-grid, .form-grid-2, .form-grid-3, .form-grid-4, .data-actions-grid, .month-map-row { grid-template-columns: 1fr; }
+  .extras-grid, .form-grid-2, .form-grid-3, .form-grid-4, .data-actions-grid, .month-map-row, .drive-quick-meta, .reader-file-form { grid-template-columns: 1fr; }
   .capture-input-row { flex-wrap: wrap; }
   .capture-submit { width: 100%; }
   .entry-actions { opacity: 1; }
@@ -2348,7 +2612,7 @@ kbd {
     bottom: calc(10px + env(safe-area-inset-bottom, 0px));
     z-index: 60;
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(5, 1fr);
     padding: 4px;
     border-radius: 16px;
     background: rgba(12, 14, 24, 0.9);
@@ -2373,8 +2637,8 @@ kbd {
     flex-direction: column;
     justify-content: center;
     gap: 3px;
-    padding: 7px 4px;
-    font-size: 10.5px;
+    padding: 7px 2px;
+    font-size: 10px;
     font-weight: 560;
     border-radius: 12px;
   }
@@ -2478,7 +2742,7 @@ kbd {
     gap: 10px;
   }
   .reader-title { font-size: 17px; }
-  .reader-tracking-bar, .teleprompter-bar, .reader-footer {
+  .reader-tracking-bar, .teleprompter-bar, .reader-files-bar, .reader-footer {
     padding: 10px 14px;
   }
   .reader-footer {

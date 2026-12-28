@@ -75,6 +75,13 @@
             </svg>
             <span>Daily Log</span>
           </button>
+          <button type="button" class="nav-tab" role="tab" aria-selected="false" data-view="files" id="tabFiles">
+            <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 5.5A1.5 1.5 0 0 1 4.5 4h3.6l1.7 2H15.5A1.5 1.5 0 0 1 17 7.5v7A1.5 1.5 0 0 1 15.5 16h-11A1.5 1.5 0 0 1 3 14.5v-9z"/>
+              <path d="M7.5 11.2l5 0M10 8.7v5"/>
+            </svg>
+            <span>Files</span>
+          </button>
           <button type="button" class="nav-tab" role="tab" aria-selected="false" data-view="insights" id="tabInsights">
             <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M4 16V10M10 16V4M16 16v-8"/>
@@ -527,6 +534,116 @@
         </div>
       </section>
 
+      <!-- ==================== FILES & RAWS (DRIVE VAULT) VIEW ==================== -->
+      <section id="viewFiles" class="view" aria-labelledby="tabFiles">
+        <div class="view-header">
+          <div>
+            <div class="date-eyebrow">
+              <span class="relative-badge badge-purple">Drive Vault</span>
+              <span class="goal-hint">Tag &amp; note raw footage, B-roll, audio, graphics, and draft/final Drive links</span>
+            </div>
+            <h1 class="page-title">Files &amp; Raws</h1>
+          </div>
+          <div class="header-actions">
+            <button type="button" class="btn btn-secondary" id="exportFilesCsvBtn">Export CSV</button>
+          </div>
+        </div>
+
+        <!-- Quick Tag Drive Link Form -->
+        <form id="driveQuickForm" class="card drive-quick-card" autocomplete="off">
+          <div class="drive-quick-row">
+            <span class="drive-quick-icon" aria-hidden="true">
+              <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3 5.5A1.5 1.5 0 0 1 4.5 4h3.6l1.7 2H15.5A1.5 1.5 0 0 1 17 7.5v7A1.5 1.5 0 0 1 15.5 16h-11A1.5 1.5 0 0 1 3 14.5v-9z"/>
+              </svg>
+            </span>
+            <input
+              type="url"
+              id="driveQuickUrl"
+              class="field-input drive-url-input"
+              placeholder="Paste Google Drive link (raw folder, clip, audio, LUT, draft…)"
+              aria-label="Google Drive link"
+              required
+            >
+            <select id="driveQuickTag" class="meta-select" aria-label="File tag">
+              <option value="raw">RAW / Footage</option>
+              <option value="broll">B-Roll</option>
+              <option value="audio">Audio / VO</option>
+              <option value="graphics">Graphics / LUT</option>
+              <option value="music">Music</option>
+              <option value="draft">Draft Cut</option>
+              <option value="final">Final Export</option>
+              <option value="other">Other Asset</option>
+            </select>
+            <button type="submit" class="btn btn-primary btn-sm drive-submit-btn">+ Tag Link</button>
+          </div>
+          <div class="drive-quick-meta">
+            <input type="text" id="driveQuickLabel" class="field-input" placeholder="Label (e.g., Cam A Raw 4K, VO Take 2)" aria-label="File label">
+            <select id="driveQuickScript" class="field-input mono-select-full" aria-label="Link to Script ID"></select>
+            <input type="text" id="driveQuickNote" class="field-input" placeholder="Note (e.g., Best takes C0012–C0018, skip shaky pan)" aria-label="File note">
+          </div>
+        </form>
+
+        <!-- Drive Vault KPI Row -->
+        <div class="kpi-grid">
+          <button type="button" class="kpi-card kpi-accent-purple" data-files-kpi="all">
+            <div class="kpi-label">Total Tagged</div>
+            <div class="kpi-value-row"><span class="kpi-value" id="filesTotalCount">0</span></div>
+            <div class="kpi-footnote">Drive links &amp; notes</div>
+          </button>
+          <button type="button" class="kpi-card kpi-accent-red" data-files-kpi="raw">
+            <div class="kpi-label">RAW / Footage</div>
+            <div class="kpi-value-row"><span class="kpi-value" id="filesRawCount">0</span></div>
+            <div class="kpi-footnote">Camera &amp; shoot raws</div>
+          </button>
+          <button type="button" class="kpi-card kpi-accent-blue" data-files-kpi="linked">
+            <div class="kpi-label">Linked to IDs</div>
+            <div class="kpi-value-row"><span class="kpi-value" id="filesLinkedCount">0</span></div>
+            <div class="kpi-footnote">Attached to scripts</div>
+          </button>
+          <button type="button" class="kpi-card" data-files-kpi="shared">
+            <div class="kpi-label">Shared / General</div>
+            <div class="kpi-value-row"><span class="kpi-value" id="filesSharedCount">0</span></div>
+            <div class="kpi-footnote">LUTs, SFX, B-roll packs</div>
+          </button>
+        </div>
+
+        <!-- Toolbar -->
+        <div class="content-toolbar">
+          <div class="search-box">
+            <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="9" cy="9" r="5.5"/>
+              <path d="M13.2 13.2L17 17"/>
+            </svg>
+            <input type="search" id="filesSearchInput" placeholder="Search label, note, Script ID, or Drive URL…" aria-label="Search Drive files and raws">
+          </div>
+          <div class="filter-controls">
+            <select id="filesLinkFilter" class="filter-select" aria-label="Filter by link scope">
+              <option value="all">All files</option>
+              <option value="linked">Linked to Script ID</option>
+              <option value="shared">Shared / General only</option>
+            </select>
+            <button type="button" class="btn btn-ghost btn-sm hidden" id="clearFilesFiltersBtn">Clear filters</button>
+          </div>
+        </div>
+
+        <!-- Tag Filter Pills -->
+        <div class="status-pills-row" id="filesTagPills" role="group" aria-label="Filter by file tag">
+          <button type="button" class="status-filter-pill active" data-file-tag="all">All</button>
+          <button type="button" class="status-filter-pill" data-file-tag="raw"><span class="dtag-dot raw"></span>RAW / Footage</button>
+          <button type="button" class="status-filter-pill" data-file-tag="broll"><span class="dtag-dot broll"></span>B-Roll</button>
+          <button type="button" class="status-filter-pill" data-file-tag="audio"><span class="dtag-dot audio"></span>Audio / VO</button>
+          <button type="button" class="status-filter-pill" data-file-tag="graphics"><span class="dtag-dot graphics"></span>Graphics / LUT</button>
+          <button type="button" class="status-filter-pill" data-file-tag="music"><span class="dtag-dot music"></span>Music</button>
+          <button type="button" class="status-filter-pill" data-file-tag="draft"><span class="dtag-dot draft"></span>Draft Cut</button>
+          <button type="button" class="status-filter-pill" data-file-tag="final"><span class="dtag-dot final"></span>Final Export</button>
+          <button type="button" class="status-filter-pill" data-file-tag="other"><span class="dtag-dot other"></span>Other</button>
+        </div>
+
+        <!-- Drive Files Output -->
+        <div id="driveFilesContainer"></div>
+      </section>
+
       <!-- ==================== INSIGHTS VIEW ==================== -->
       <section id="viewInsights" class="view" aria-labelledby="tabInsights">
         <div class="view-header">
@@ -773,6 +890,40 @@
       </div>
       <div class="reader-doc-viewport hidden" id="readerDocViewport">
         <iframe id="readerDocIframe" class="reader-doc-iframe" title="Google Doc Script Preview" sandbox="allow-scripts allow-same-origin allow-popups"></iframe>
+      </div>
+
+      <!-- Tagged Drive Files & Raws for this Script -->
+      <div class="reader-files-bar" id="readerFilesSection">
+        <div class="reader-files-header">
+          <div class="reader-files-title-group">
+            <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 5.5A1.5 1.5 0 0 1 4.5 4h3.6l1.7 2H15.5A1.5 1.5 0 0 1 17 7.5v7A1.5 1.5 0 0 1 15.5 16h-11A1.5 1.5 0 0 1 3 14.5v-9z"/>
+            </svg>
+            <span>Files &amp; Raws</span>
+            <span class="count-pill" id="readerFilesCount">0</span>
+          </div>
+          <button type="button" class="btn btn-secondary btn-xs" id="readerToggleAddFileBtn">+ Tag Drive Link</button>
+        </div>
+        <form id="readerFileForm" class="reader-file-form hidden" autocomplete="off">
+          <input type="url" id="readerFileUrl" class="field-input" placeholder="Paste Drive link (https://drive.google.com/...)" required>
+          <select id="readerFileTag" class="field-input">
+            <option value="raw">RAW / Footage</option>
+            <option value="broll">B-Roll</option>
+            <option value="audio">Audio / VO</option>
+            <option value="graphics">Graphics / LUT</option>
+            <option value="music">Music</option>
+            <option value="draft">Draft Cut</option>
+            <option value="final">Final Export</option>
+            <option value="other">Other Asset</option>
+          </select>
+          <input type="text" id="readerFileLabel" class="field-input" placeholder="Label (e.g., Cam A Raw)">
+          <input type="text" id="readerFileNote" class="field-input" placeholder="Note (best takes, timestamps…)">
+          <div class="btn-group">
+            <button type="submit" class="btn btn-primary btn-xs">Save Link</button>
+            <button type="button" class="btn btn-ghost btn-xs" id="readerCancelFileBtn">Cancel</button>
+          </div>
+        </form>
+        <div id="readerFilesList" class="reader-files-list"></div>
       </div>
 
       <div class="reader-footer">
@@ -1139,6 +1290,59 @@
     </div>
   </div>
 
+  <!-- ==================== EDIT DRIVE FILE MODAL ==================== -->
+  <div id="driveFileModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="driveFileModalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="driveFileModalTitle" class="modal-title">Edit Drive File Tag</h2>
+        <button type="button" class="icon-btn" data-close-modal="driveFileModal" aria-label="Close">
+          <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 5l10 10M15 5L5 15"/></svg>
+        </button>
+      </div>
+      <form id="driveFileEditForm" class="modal-body" autocomplete="off">
+        <input type="hidden" id="driveEditId">
+        <div class="form-row">
+          <label class="field-label" for="driveEditUrl">Google Drive URL *</label>
+          <input type="url" id="driveEditUrl" class="field-input" placeholder="https://drive.google.com/..." required>
+        </div>
+        <div class="form-row">
+          <label class="field-label" for="driveEditLabel">Label / File Name *</label>
+          <input type="text" id="driveEditLabel" class="field-input" placeholder="e.g., Cam A Raw — 4K Clips" required>
+        </div>
+        <div class="form-grid-2">
+          <div>
+            <label class="field-label" for="driveEditTag">Tag</label>
+            <select id="driveEditTag" class="field-input">
+              <option value="raw">RAW / Footage</option>
+              <option value="broll">B-Roll</option>
+              <option value="audio">Audio / VO</option>
+              <option value="graphics">Graphics / LUT</option>
+              <option value="music">Music</option>
+              <option value="draft">Draft Cut</option>
+              <option value="final">Final Export</option>
+              <option value="other">Other Asset</option>
+            </select>
+          </div>
+          <div>
+            <label class="field-label" for="driveEditScript">Linked Script ID</label>
+            <select id="driveEditScript" class="field-input"></select>
+          </div>
+        </div>
+        <div class="form-row">
+          <label class="field-label" for="driveEditNote">Notes</label>
+          <textarea id="driveEditNote" class="field-textarea" rows="3" placeholder="Good takes, timestamps, color/LUT notes, missing clips…"></textarea>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-danger-ghost" id="driveEditDeleteBtn">Delete</button>
+          <div class="btn-group">
+            <button type="button" class="btn btn-secondary" data-close-modal="driveFileModal">Cancel</button>
+            <button type="submit" class="btn btn-primary">Save Changes</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- ==================== SETTINGS & DATA MODAL ==================== -->
   <div id="settingsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
     <div class="modal-card modal-wide">
@@ -1252,12 +1456,19 @@
             <li>
               <div class="guide-step-num purple">4</div>
               <div>
-                <strong>Handle ID changes, non-content work &amp; new months</strong>
-                <p>Non-content work (events, meetings, gear prep) logs right from the command bar or <strong>Daily Log</strong> with a <strong>NON-CONTENT</strong> tag. Renaming a Script ID keeps <code>was OLD-ID</code> searchable and updates linked logs automatically. Click <strong>+ Month</strong> when a new monthly calendar begins.</p>
+                <strong>Tag Drive Files &amp; Raws</strong>
+                <p>Open the <strong>Files</strong> tab (or use <strong>+ Tag Drive Link</strong> inside any Script Reader) to save &amp; note Google Drive raw folders, B-roll, VO, LUTs, and drafts. You can also type <code>raw 072 https://drive.google.com/... Cam A</code> right in the lightning bar.</p>
               </div>
             </li>
             <li>
-              <div class="guide-step-num blue">5</div>
+              <div class="guide-step-num purple">5</div>
+              <div>
+                <strong>Handle ID changes, non-content work &amp; new months</strong>
+                <p>Non-content work (events, meetings, gear prep) logs right from the command bar or <strong>Daily Log</strong> with a <strong>NON-CONTENT</strong> tag. Renaming a Script ID keeps <code>was OLD-ID</code> searchable and updates linked logs &amp; Drive file tags automatically. Click <strong>+ Month</strong> when a new monthly calendar begins.</p>
+              </div>
+            </li>
+            <li>
+              <div class="guide-step-num blue">6</div>
               <div>
                 <strong>Reports &amp; Google Sheets Auto-Write</strong>
                 <p>Connect your Apps Script URL inside <strong>Sheets</strong> so every command automatically appends to the <strong>Editor Report</strong> tab in your Google Sheet — without touching existing team dashboard formulas.</p>
@@ -1301,7 +1512,7 @@
             <div class="shortcut-item"><span>Prev / next day (or script in Reader)</span><span><kbd>←</kbd> <kbd>→</kbd></span></div>
             <div class="shortcut-item"><span>Play / pause Teleprompter in Reader</span><kbd>Space</kbd></div>
             <div class="shortcut-item"><span>Jump to Today (Daily Log)</span><kbd>T</kbd></div>
-            <div class="shortcut-item"><span>Switch tabs</span><span><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd></span></div>
+            <div class="shortcut-item"><span>Switch tabs</span><span><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd> <kbd>5</kbd></span></div>
             <div class="shortcut-item"><span>Open this Guide</span><kbd>?</kbd></div>
             <div class="shortcut-item"><span>Close modal</span><kbd>Esc</kbd></div>
           </div>

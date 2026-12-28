@@ -31,6 +31,62 @@
     general:  { label: 'Other',            category: 'non_content' }
   };
 
+  const DRIVE_TAG_META = {
+    raw:      { label: 'RAW / Footage',  short: 'RAW' },
+    broll:    { label: 'B-Roll',         short: 'B-Roll' },
+    audio:    { label: 'Audio / VO',     short: 'Audio' },
+    graphics: { label: 'Graphics / LUT', short: 'GFX / LUT' },
+    music:    { label: 'Music',          short: 'Music' },
+    draft:    { label: 'Draft Cut',      short: 'Draft' },
+    final:    { label: 'Final Export',   short: 'Final' },
+    other:    { label: 'Other Asset',    short: 'Other' }
+  };
+
+  function normalizeDriveTag(raw) {
+    const k = String(raw || '').toLowerCase().trim();
+    if (DRIVE_TAG_META[k]) return k;
+    if (/^(raws?|footage|cam|clip)/.test(k)) return 'raw';
+    if (/^b-?roll/.test(k)) return 'broll';
+    if (/^(audio|vo|voice|sfx|sound|mic)/.test(k)) return 'audio';
+    if (/^(gfx|graphics?|lut|sub|caption|overlay|font|logo)/.test(k)) return 'graphics';
+    if (/^(music|bgm|track|song)/.test(k)) return 'music';
+    if (/^(draft|cut|wip|preview|review)/.test(k)) return 'draft';
+    if (/^(final|export|master|deliver)/.test(k)) return 'final';
+    return 'other';
+  }
+
+  function detectDriveKind(url) {
+    const s = String(url || '').toLowerCase();
+    if (!s) return 'Link';
+    if (/drive\.google\.com\/drive\/(?:u\/\d+\/)?folders\//.test(s)) return 'Folder';
+    if (/docs\.google\.com\/document\//.test(s)) return 'Doc';
+    if (/docs\.google\.com\/spreadsheets\//.test(s)) return 'Sheet';
+    if (/docs\.google\.com\/presentation\//.test(s)) return 'Slides';
+    if (/drive\.google\.com\/file\//.test(s)) return 'Drive File';
+    if (/drive\.google\.com\//.test(s)) return 'Drive';
+    if (/dropbox\.com/.test(s)) return 'Dropbox';
+    if (/frame\.io/.test(s)) return 'Frame.io';
+    if (/youtube\.com|youtu\.be|vimeo\.com/.test(s)) return 'Video';
+    return 'Link';
+  }
+
+  function extractDriveLabel(url, tag = 'raw') {
+    try {
+      const u = new URL(url);
+      const last = u.pathname.split('/').filter(Boolean).pop() || '';
+      if (last && last !== 'view' && last !== 'edit' && last.length < 36 && !/^[a-zA-Z0-9_-]{24,}$/.test(last)) {
+        return decodeURIComponent(last).replace(/[-_]+/g, ' ');
+      }
+    } catch {}
+    return `${detectDriveKind(url)} · ${DRIVE_TAG_META[normalizeDriveTag(tag)].short}`;
+  }
+
+  function getDriveFilesForScript(script) {
+    if (!script) return [];
+    const codes = new Set([script.code.toUpperCase(), ...(script.previousCodes || []).map(c => c.toUpperCase())]);
+    return state.driveFiles.filter(f => f.scriptCode && codes.has(f.scriptCode.toUpperCase()));
+  }
+
   function isNonContentWork(type, scriptId) {
     if (scriptId) return false;
     return (WORK_TYPE_META[type]?.category || 'non_content') === 'non_content';
@@ -406,6 +462,7 @@ function jsonOut(obj) {
       },
       scripts: sample.scripts,
       entries: sample.entries,
+      driveFiles: [],
       notes: sample.notes,
       syncQueue: [],
       timer: {
@@ -527,6 +584,21 @@ function jsonOut(obj) {
         createdAt: Number(e.createdAt) || Date.now(),
         updatedAt: Number(e.updatedAt) || Date.now()
       }));
+    }
+
+    if (Array.isArray(raw.driveFiles)) {
+      base.driveFiles = raw.driveFiles
+        .filter(f => f && typeof f.url === 'string' && f.url.trim())
+        .map(f => ({
+          id: f.id || generateId(),
+          scriptCode: typeof f.scriptCode === 'string' ? f.scriptCode.trim().toUpperCase() : '',
+          label: String(f.label || '').trim() || extractDriveLabel(f.url, f.tag),
+          url: String(f.url).trim(),
+          tag: normalizeDriveTag(f.tag),
+          note: typeof f.note === 'string' ? f.note.trim() : '',
+          createdAt: Number(f.createdAt) || Date.now(),
+          updatedAt: Number(f.updatedAt) || Date.now()
+        }));
     }
 
     if (raw.notes && typeof raw.notes === 'object') {
@@ -651,6 +723,9 @@ function jsonOut(obj) {
     captureStatus: 'done',
     selectedDurationChip: null,
     searchAllDays: false,
+    fileTagFilter: 'all',
+    fileLinkFilter: 'all',
+    lastDeletedFile: null,
     insightsRange: '90',
     chartMetric: 'count',
     reportMode: 'daily',
@@ -1344,7 +1419,7 @@ function jsonOut(obj) {
   }
 
   function switchView(viewName) {
-    if (!['content', 'daily', 'insights', 'reports'].includes(viewName)) return;
+    if (!['content', 'daily', 'files', 'insights', 'reports'].includes(viewName)) return;
     const changed = ui.view !== viewName;
     ui.view = viewName;
     document.querySelectorAll('.nav-tab').forEach(btn => {
@@ -1352,12 +1427,13 @@ function jsonOut(obj) {
       btn.classList.toggle('active', active);
       btn.setAttribute('aria-selected', String(active));
     });
-    ['viewContent', 'viewDaily', 'viewInsights', 'viewReports'].forEach(id => {
+    ['viewContent', 'viewDaily', 'viewFiles', 'viewInsights', 'viewReports'].forEach(id => {
       $(id).classList.toggle('active', id === `view${viewName[0].toUpperCase()}${viewName.slice(1)}`);
     });
     positionNavIndicator();
     if (viewName === 'content') renderContentView();
     if (viewName === 'daily') renderDailyView();
+    if (viewName === 'files') renderFilesView();
     if (viewName === 'insights') renderInsightsView();
     if (viewName === 'reports') renderReportsView();
     if (changed) window.scrollTo(0, 0);
@@ -1396,16 +1472,28 @@ function jsonOut(obj) {
       plats.map(p => `<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`).join('');
     $('contentPlatformFilter').value = prevPlat === 'all' || plats.includes(prevPlat) ? prevPlat : 'all';
 
-    // Script ID dropdowns (Quick capture, Edit modal, Timer)
+    // Script ID dropdowns (Quick capture, Edit modal, Timer, Drive Files)
+    const sortedScripts = [...state.scripts].sort((a, b) => a.code.localeCompare(b.code));
     const scriptOpts = `<option value="">No Script ID</option>` +
-      [...state.scripts]
-        .sort((a, b) => a.code.localeCompare(b.code))
+      sortedScripts
         .map(s => `<option value="${escapeHtml(s.code)}">${escapeHtml(s.code)} · ${escapeHtml(s.title.slice(0, 22))}</option>`)
         .join('');
     ['captureScriptId', 'editScriptId', 'timerScriptSelect'].forEach(id => {
       const el = $(id);
+      if (!el) return;
       const val = el.value;
       el.innerHTML = scriptOpts;
+      if (val && state.scripts.some(s => s.code === val)) el.value = val;
+    });
+    const driveOpts = `<option value="">Shared / General (no ID)</option>` +
+      sortedScripts
+        .map(s => `<option value="${escapeHtml(s.code)}">${escapeHtml(s.code)} · ${escapeHtml(s.title.slice(0, 24))}</option>`)
+        .join('');
+    ['driveQuickScript', 'driveEditScript'].forEach(id => {
+      const el = $(id);
+      if (!el) return;
+      const val = el.value;
+      el.innerHTML = driveOpts;
       if (val && state.scripts.some(s => s.code === val)) el.value = val;
     });
   }
@@ -1476,6 +1564,45 @@ function jsonOut(obj) {
   function parseQuickCommand(rawInput) {
     const raw = String(rawInput || '').trim();
     if (!raw) return null;
+
+    // Detect Drive / Raw file tagging command first so URL characters never confuse script ID tokens
+    const urlMatch = raw.match(/https?:\/\/\S+/i);
+    const drivePrefix = raw.match(/^(raws?|footage|b-?roll|audio|vo|sfx|gfx|graphics?|lut|music|bgm|draft|final|drive|files?|assets?)\b/i);
+    if (urlMatch && (drivePrefix || /drive\.google\.com|frame\.io|dropbox\.com/i.test(urlMatch[0]))) {
+      const tag = drivePrefix ? normalizeDriveTag(drivePrefix[1]) : 'raw';
+      const url = urlMatch[0];
+      let rest = raw.replace(url, ' ');
+      if (drivePrefix) rest = rest.replace(drivePrefix[0], ' ');
+      // Optional note separator with "|"
+      let note = '';
+      if (rest.includes('|')) {
+        const parts = rest.split('|');
+        rest = parts[0];
+        note = parts.slice(1).join('|').trim();
+      }
+      rest = rest.replace(/\s+/g, ' ').trim();
+      // Match first script ID token in remaining text
+      let linkedScript = null;
+      const idToks = rest.match(/\b(?:[A-Za-z]{2,5}-\d{4}-\d{3}|\d{2,3})\b/g) || [];
+      for (const tok of idToks) {
+        const s = resolveScriptToken(tok);
+        if (s) {
+          linkedScript = s;
+          rest = rest.replace(new RegExp(`\\b${tok.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i'), ' ').replace(/\s+/g, ' ').trim();
+          break;
+        }
+      }
+      return {
+        kind: 'drive_file',
+        tag,
+        tagLabel: DRIVE_TAG_META[tag].short,
+        url,
+        script: linkedScript,
+        label: rest || extractDriveLabel(url, tag),
+        note,
+        raw
+      };
+    }
 
     const durRes = parseCommandDuration(raw);
     const dateRes = parseCommandDate(durRes.cleaned);
@@ -1583,7 +1710,12 @@ function jsonOut(obj) {
     }
 
     preview.classList.remove('hidden');
-    if (parsed.kind === 'open') {
+    if (parsed.kind === 'drive_file') {
+      const idHtml = parsed.script
+        ? `<span class="script-id-chip" style="padding:1px 6px;font-size:10.5px">${escapeHtml(parsed.script.code)}</span>`
+        : '<span class="drive-kind-chip">Shared</span>';
+      preview.innerHTML = `<span class="drive-tag-badge ${escapeHtml(parsed.tag)}">${escapeHtml(parsed.tagLabel)}</span> ${idHtml} <span>Tag “${escapeHtml(parsed.label)}” (${escapeHtml(detectDriveKind(parsed.url))})${parsed.note ? ` · ${escapeHtml(parsed.note)}` : ''} → Files &amp; Raws</span>`;
+    } else if (parsed.kind === 'open') {
       preview.innerHTML = `<span class="cmd-preview-pill editing">Open Script</span> <span class="mono">${escapeHtml(parsed.scripts[0].code)}</span> <span>${escapeHtml(parsed.scripts[0].title.slice(0, 44))}</span>`;
     } else if (parsed.kind === 'scripts') {
       const cls = parsed.stage === 'shoot' ? 'shoot' : (parsed.stage === 'editing' ? 'editing' : '');
@@ -1628,6 +1760,31 @@ function jsonOut(obj) {
 
     if (parsed.kind === 'no_match') {
       showToast(`⚠ Error: Content ID “${parsed.query || parsed.raw}” not found in Dec 2026 or Jan 2027.`);
+      return;
+    }
+
+    if (parsed.kind === 'drive_file') {
+      const safe = safeUrl(parsed.url);
+      if (!safe) { showToast('⚠ Enter a valid https:// Drive link.'); return; }
+      const item = createDriveFile({
+        scriptCode: parsed.script ? parsed.script.code : '',
+        url: safe,
+        tag: parsed.tag,
+        label: parsed.label,
+        note: parsed.note
+      });
+      if (parsed.script) parsed.script.mine = true;
+      saveState();
+      $('quickCmdInput').value = '';
+      renderQuickCmdLiveUI();
+      renderContentView();
+      if (ui.view === 'files') renderFilesView();
+      showToast(`Tagged ${DRIVE_TAG_META[item.tag].short}: “${item.label}”${item.scriptCode ? ` → ${item.scriptCode}` : ''}`, 'Undo', () => {
+        state.driveFiles = state.driveFiles.filter(f => f.id !== item.id);
+        saveState();
+        renderContentView();
+        if (ui.view === 'files') renderFilesView();
+      });
       return;
     }
 
@@ -1919,6 +2076,10 @@ function jsonOut(obj) {
               <div class="script-card-meta">
                 <span class="platform-pill">${escapeHtml(s.platform)}</span>
                 <span class="sender-pill">${escapeHtml(s.sender)}</span>
+                ${(() => {
+                  const fc = getDriveFilesForScript(s).length;
+                  return fc > 0 ? `<button type="button" class="drive-count-chip" data-open-reader-files="${escapeHtml(s.id)}" title="View tagged Drive files & raws">📁 ${fc} file${fc === 1 ? '' : 's'}</button>` : '';
+                })()}
               </div>
               <div class="script-card-dates">
                 <div><span class="scd-label">Shot</span><span class="scd-val">${s.shootDate ? escapeHtml(formatShortDate(s.shootDate)) : '—'}</span></div>
@@ -1962,6 +2123,10 @@ function jsonOut(obj) {
                     <td>
                       <div class="cell-title-wrap">
                         <span class="cell-title" data-open-reader="${escapeHtml(s.id)}">${escapeHtml(s.title)}</span>
+                        ${(() => {
+                          const fc = getDriveFilesForScript(s).length;
+                          return fc > 0 ? `<div class="cell-sub"><button type="button" class="drive-count-chip" data-open-reader-files="${escapeHtml(s.id)}" title="View tagged Drive files & raws">📁 ${fc} tagged file${fc === 1 ? '' : 's'}</button></div>` : '';
+                        })()}
                       </div>
                     </td>
                     <td>
@@ -2143,6 +2308,210 @@ function jsonOut(obj) {
     const docHref = safeUrl(s.scriptLink);
     $('readerDocLink').classList.toggle('hidden', !docHref);
     if (docHref) $('readerDocLink').href = docHref;
+
+    renderReaderFiles(s);
+  }
+
+  function renderReaderFiles(script) {
+    const listEl = $('readerFilesList');
+    const countEl = $('readerFilesCount');
+    if (!listEl || !countEl || !script) return;
+    const files = getDriveFilesForScript(script);
+    countEl.textContent = String(files.length);
+    if (files.length === 0) {
+      listEl.innerHTML = '<span class="reader-files-empty">No Drive raws or files tagged for this ID yet. Click “+ Tag Drive Link” to attach raw folders, VO, B-roll, or drafts.</span>';
+      return;
+    }
+    listEl.innerHTML = files.map(f => {
+      const href = safeUrl(f.url) || '#';
+      return `
+        <div class="reader-file-item">
+          <div class="reader-file-item-left">
+            <span class="drive-tag-badge ${escapeHtml(f.tag)}">${escapeHtml(DRIVE_TAG_META[f.tag].short)}</span>
+            <span class="drive-kind-chip">${escapeHtml(detectDriveKind(f.url))}</span>
+            <span class="reader-file-item-label">${escapeHtml(f.label)}</span>
+            ${f.note ? `<span class="reader-file-item-note">· ${escapeHtml(f.note)}</span>` : ''}
+          </div>
+          <div class="btn-group" style="gap:4px">
+            <a href="${escapeHtml(href)}" class="btn btn-secondary btn-xs" target="_blank" rel="noopener noreferrer">Open ↗</a>
+            <button type="button" class="action-btn" data-copy-drive-url="${escapeHtml(f.url)}" title="Copy Drive link">⧉</button>
+            <button type="button" class="action-btn" data-edit-drive-file="${escapeHtml(f.id)}" title="Edit tag or note">✎</button>
+            <button type="button" class="action-btn delete" data-delete-drive-file="${escapeHtml(f.id)}" title="Remove Drive link">×</button>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  /* ==================== DRIVE FILES & RAWS VAULT ==================== */
+  function createDriveFile({ scriptCode = '', url = '', tag = 'raw', label = '', note = '' }) {
+    const cleanTag = normalizeDriveTag(tag);
+    const item = {
+      id: generateId(),
+      scriptCode: String(scriptCode || '').trim().toUpperCase(),
+      url: String(url || '').trim(),
+      tag: cleanTag,
+      label: String(label || '').trim() || extractDriveLabel(url, cleanTag),
+      note: String(note || '').trim(),
+      createdAt: Date.now(),
+      updatedAt: Date.now()
+    };
+    state.driveFiles.unshift(item);
+    return item;
+  }
+
+  function renderFilesView() {
+    populateDynamicSelects();
+    const total = state.driveFiles.length;
+    const rawCount = state.driveFiles.filter(f => f.tag === 'raw').length;
+    const linkedCount = state.driveFiles.filter(f => Boolean(f.scriptCode)).length;
+    const sharedCount = total - linkedCount;
+
+    animatePop($('filesTotalCount'), total);
+    animatePop($('filesRawCount'), rawCount);
+    animatePop($('filesLinkedCount'), linkedCount);
+    animatePop($('filesSharedCount'), sharedCount);
+
+    document.querySelectorAll('[data-file-tag]').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.fileTag === ui.fileTagFilter);
+    });
+    if ($('filesLinkFilter')) $('filesLinkFilter').value = ui.fileLinkFilter;
+
+    const q = ($('filesSearchInput')?.value || '').trim().toLowerCase();
+    const hasFilters = Boolean(q) || ui.fileTagFilter !== 'all' || ui.fileLinkFilter !== 'all';
+    $('clearFilesFiltersBtn')?.classList.toggle('hidden', !hasFilters);
+
+    const list = state.driveFiles.filter(f => {
+      if (ui.fileTagFilter !== 'all' && f.tag !== ui.fileTagFilter) return false;
+      if (ui.fileLinkFilter === 'linked' && !f.scriptCode) return false;
+      if (ui.fileLinkFilter === 'shared' && f.scriptCode) return false;
+      if (q) {
+        const linked = f.scriptCode ? getScriptByCode(f.scriptCode) : null;
+        const hay = `${f.label} ${f.note} ${f.url} ${f.scriptCode} ${DRIVE_TAG_META[f.tag].label} ${linked ? linked.title : ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    }).sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0));
+
+    const container = $('driveFilesContainer');
+    if (!container) return;
+
+    if (list.length === 0) {
+      container.innerHTML = `<div class="empty-state">
+        <h3 class="empty-title">${hasFilters ? 'No matching Drive files' : 'No Drive files or raws tagged yet'}</h3>
+        <p class="empty-desc">${hasFilters ? 'Try clearing filters or searching another keyword.' : 'Paste any Google Drive raw folder, clip, VO, LUT, or draft link above to tag it and keep notes attached to your Script IDs.'}</p>
+        ${hasFilters ? '<button type="button" class="btn btn-secondary btn-sm" id="emptyClearFilesBtn">Clear filters</button>' : ''}
+      </div>`;
+      $('emptyClearFilesBtn')?.addEventListener('click', () => {
+        $('filesSearchInput').value = '';
+        ui.fileTagFilter = 'all';
+        ui.fileLinkFilter = 'all';
+        renderFilesView();
+      });
+      return;
+    }
+
+    container.innerHTML = `
+      <div class="drive-files-grid">
+        ${list.map((f, i) => {
+          const href = safeUrl(f.url) || '#';
+          const linked = f.scriptCode ? getScriptByCode(f.scriptCode) : null;
+          const dateLabel = formatShortDate(toDateKey(new Date(f.createdAt || Date.now())));
+          return `
+            <article class="drive-file-card stagger-item" style="--i:${i}">
+              <div class="drive-file-top">
+                <div class="drive-file-badges">
+                  <span class="drive-tag-badge ${escapeHtml(f.tag)}"><span class="dtag-dot ${escapeHtml(f.tag)}"></span>${escapeHtml(DRIVE_TAG_META[f.tag].short)}</span>
+                  <span class="drive-kind-chip">${escapeHtml(detectDriveKind(f.url))}</span>
+                </div>
+                ${f.scriptCode
+                  ? (linked
+                    ? `<button type="button" class="script-id-chip" style="padding:2px 7px;font-size:10.5px" data-open-reader="${escapeHtml(linked.id)}" title="${escapeHtml(linked.title)}">${escapeHtml(f.scriptCode)}</button>`
+                    : `<span class="script-id-chip" style="padding:2px 7px;font-size:10.5px">${escapeHtml(f.scriptCode)}</span>`)
+                  : '<span class="sender-pill" style="font-size:10.5px">Shared</span>'}
+              </div>
+              <h3 class="drive-file-title">${escapeHtml(f.label)}</h3>
+              ${f.note ? `<p class="drive-file-note">${escapeHtml(f.note)}</p>` : ''}
+              <div class="drive-file-url" title="${escapeHtml(f.url)}">${escapeHtml(f.url)}</div>
+              <div class="drive-file-footer">
+                <span class="muted-meta">${escapeHtml(dateLabel)}</span>
+                <div class="btn-group" style="gap:4px">
+                  <a href="${escapeHtml(href)}" class="btn btn-primary btn-xs" target="_blank" rel="noopener noreferrer">Open ↗</a>
+                  <button type="button" class="btn btn-secondary btn-xs" data-copy-drive-url="${escapeHtml(f.url)}" title="Copy Drive link">Copy</button>
+                  <button type="button" class="action-btn" data-edit-drive-file="${escapeHtml(f.id)}" title="Edit label, tag, or note">✎</button>
+                  <button type="button" class="action-btn delete" data-delete-drive-file="${escapeHtml(f.id)}" title="Delete tag">
+                    <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 6h11M8 6V4h4v2M6 6l.8 10h6.4L14 6"/></svg>
+                  </button>
+                </div>
+              </div>
+            </article>
+          `;
+        }).join('')}
+      </div>
+    `;
+  }
+
+  function openDriveFileModal(fileId) {
+    const f = state.driveFiles.find(x => x.id === fileId);
+    if (!f) return;
+    populateDynamicSelects();
+    $('driveEditId').value = f.id;
+    $('driveEditUrl').value = f.url;
+    $('driveEditLabel').value = f.label;
+    $('driveEditTag').value = f.tag;
+    $('driveEditScript').value = f.scriptCode || '';
+    $('driveEditNote').value = f.note || '';
+    openModal('driveFileModal');
+  }
+
+  function saveDriveFileEdit(e) {
+    e.preventDefault();
+    const id = $('driveEditId').value;
+    const f = state.driveFiles.find(x => x.id === id);
+    if (!f) return;
+    const url = $('driveEditUrl').value.trim();
+    if (!safeUrl(url)) { showToast('⚠ Enter a valid https:// Drive URL.'); return; }
+    f.url = url;
+    f.label = $('driveEditLabel').value.trim() || extractDriveLabel(url, $('driveEditTag').value);
+    f.tag = normalizeDriveTag($('driveEditTag').value);
+    f.scriptCode = $('driveEditScript').value || '';
+    f.note = $('driveEditNote').value.trim();
+    f.updatedAt = Date.now();
+    saveState();
+    closeModal('driveFileModal');
+    if (ui.view === 'files') renderFilesView();
+    if (ui.view === 'content') renderContentView();
+    if (ui.readerScriptId && !$('readerModal').classList.contains('hidden')) {
+      const s = getScriptById(ui.readerScriptId);
+      if (s) renderReaderFiles(s);
+    }
+    showToast(`Updated “${f.label}”`);
+  }
+
+  function deleteDriveFile(fileId) {
+    const idx = state.driveFiles.findIndex(x => x.id === fileId);
+    if (idx === -1) return;
+    const [removed] = state.driveFiles.splice(idx, 1);
+    ui.lastDeletedFile = { item: removed, index: idx };
+    saveState();
+    if (ui.view === 'files') renderFilesView();
+    if (ui.view === 'content') renderContentView();
+    if (ui.readerScriptId && !$('readerModal').classList.contains('hidden')) {
+      const s = getScriptById(ui.readerScriptId);
+      if (s) renderReaderFiles(s);
+    }
+    showToast(`Removed “${removed.label.slice(0, 28)}”`, 'Undo', () => {
+      if (!ui.lastDeletedFile) return;
+      state.driveFiles.splice(Math.min(ui.lastDeletedFile.index, state.driveFiles.length), 0, ui.lastDeletedFile.item);
+      ui.lastDeletedFile = null;
+      saveState();
+      if (ui.view === 'files') renderFilesView();
+      if (ui.view === 'content') renderContentView();
+      if (ui.readerScriptId && !$('readerModal').classList.contains('hidden')) {
+        const s = getScriptById(ui.readerScriptId);
+        if (s) renderReaderFiles(s);
+      }
+    });
   }
 
   function stepReaderScript(delta) {
@@ -2278,6 +2647,12 @@ function jsonOut(obj) {
               en.scriptId = code;
               en.updatedAt = Date.now();
               updatedLogs++;
+            }
+          });
+          state.driveFiles.forEach(df => {
+            if (df.scriptCode && df.scriptCode.toUpperCase() === oldCode.toUpperCase()) {
+              df.scriptCode = code;
+              df.updatedAt = Date.now();
             }
           });
           if (state.timer.scriptCode && state.timer.scriptCode.toUpperCase() === oldCode.toUpperCase()) {
@@ -3271,8 +3646,8 @@ function jsonOut(obj) {
     $(id).classList.add('hidden');
   }
   function isAnyModalOpen() {
-    return ['browserModal', 'readerModal', 'syncModal', 'scriptModal', 'importSheetModal', 'editModal', 'settingsModal', 'shortcutsModal']
-      .some(id => !$(id).classList.contains('hidden'));
+    return ['browserModal', 'readerModal', 'syncModal', 'scriptModal', 'importSheetModal', 'editModal', 'driveFileModal', 'settingsModal', 'shortcutsModal']
+      .some(id => $(id) && !$(id).classList.contains('hidden'));
   }
 
   function downloadFile(content, filename, mime) {
@@ -3484,8 +3859,20 @@ function jsonOut(obj) {
       btn.addEventListener('click', () => { ui.contentStatus = btn.dataset.status; renderContentView(); });
     });
 
-    // Global delegated clicks for Script ID chips, Edit Script, Jump Date
+    // Global delegated clicks for Script ID chips, Edit Script, Jump Date, Drive Files
     document.addEventListener('click', e => {
+      const readerFilesBtn = e.target.closest('[data-open-reader-files]');
+      if (readerFilesBtn) {
+        openReaderModal(readerFilesBtn.dataset.openReaderFiles);
+        setTimeout(() => $('readerFilesSection')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 120);
+        return;
+      }
+      const copyDriveBtn = e.target.closest('[data-copy-drive-url]');
+      if (copyDriveBtn) { copyText(copyDriveBtn.dataset.copyDriveUrl, 'Copied Drive link!'); return; }
+      const editDriveBtn = e.target.closest('[data-edit-drive-file]');
+      if (editDriveBtn) { openDriveFileModal(editDriveBtn.dataset.editDriveFile); return; }
+      const delDriveBtn = e.target.closest('[data-delete-drive-file]');
+      if (delDriveBtn) { deleteDriveFile(delDriveBtn.dataset.deleteDriveFile); return; }
       const readerBtn = e.target.closest('[data-open-reader]');
       if (readerBtn) { openReaderModal(readerBtn.dataset.openReader); return; }
       const editScriptBtn = e.target.closest('[data-edit-script]');
@@ -3831,6 +4218,8 @@ function jsonOut(obj) {
       const { added, updated } = upsertScripts(ui.pendingImportData.scripts, true);
       const ids = new Set(state.entries.map(x => x.id));
       ui.pendingImportData.entries.forEach(en => { if (!ids.has(en.id)) state.entries.push(en); });
+      const fileIds = new Set(state.driveFiles.map(x => x.id));
+      (ui.pendingImportData.driveFiles || []).forEach(df => { if (!fileIds.has(df.id)) state.driveFiles.push(df); });
       ui.pendingImportData = null; $('importOptions').classList.add('hidden');
       saveState(); renderSettingsModal(); switchView(ui.view);
       showToast(`Merged (${added} new scripts, ${updated} updated)`);
@@ -3859,6 +4248,109 @@ function jsonOut(obj) {
     document.querySelectorAll('[data-close-modal="readerModal"]').forEach(btn => btn.addEventListener('click', origCloseReader));
     $('readerModal').addEventListener('click', e => { if (e.target.id === 'readerModal') origCloseReader(); });
 
+    // Drive Files & Raws (Vault View + Reader Inline Form + Edit Modal)
+    $('driveQuickForm')?.addEventListener('submit', e => {
+      e.preventDefault();
+      const url = $('driveQuickUrl').value.trim();
+      if (!safeUrl(url)) { showToast('⚠ Paste a valid https:// Google Drive link.'); return; }
+      const scriptCode = $('driveQuickScript').value || '';
+      const item = createDriveFile({
+        scriptCode,
+        url,
+        tag: $('driveQuickTag').value || 'raw',
+        label: $('driveQuickLabel').value.trim(),
+        note: $('driveQuickNote').value.trim()
+      });
+      if (scriptCode) {
+        const s = getScriptByCode(scriptCode);
+        if (s) s.mine = true;
+      }
+      saveState();
+      $('driveQuickUrl').value = '';
+      $('driveQuickLabel').value = '';
+      $('driveQuickNote').value = '';
+      renderFilesView();
+      showToast(`Tagged ${DRIVE_TAG_META[item.tag].short}: “${item.label}”`);
+    });
+    $('filesSearchInput')?.addEventListener('input', renderFilesView);
+    $('filesLinkFilter')?.addEventListener('change', e => { ui.fileLinkFilter = e.target.value; renderFilesView(); });
+    $('clearFilesFiltersBtn')?.addEventListener('click', () => {
+      $('filesSearchInput').value = '';
+      ui.fileTagFilter = 'all';
+      ui.fileLinkFilter = 'all';
+      renderFilesView();
+    });
+    document.querySelectorAll('[data-file-tag]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        ui.fileTagFilter = btn.dataset.fileTag;
+        renderFilesView();
+      });
+    });
+    document.querySelectorAll('[data-files-kpi]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const k = btn.dataset.filesKpi;
+        if (k === 'all') { ui.fileTagFilter = 'all'; ui.fileLinkFilter = 'all'; }
+        else if (k === 'raw') { ui.fileTagFilter = 'raw'; ui.fileLinkFilter = 'all'; }
+        else if (k === 'linked') { ui.fileTagFilter = 'all'; ui.fileLinkFilter = 'linked'; }
+        else if (k === 'shared') { ui.fileTagFilter = 'all'; ui.fileLinkFilter = 'shared'; }
+        renderFilesView();
+      });
+    });
+    $('exportFilesCsvBtn')?.addEventListener('click', () => {
+      const header = ['Tag', 'Type', 'Script ID', 'Label', 'Note', 'URL', 'Added'];
+      const rows = [header.map(csvCell).join(',')];
+      state.driveFiles.forEach(f => {
+        rows.push([
+          DRIVE_TAG_META[f.tag].label,
+          detectDriveKind(f.url),
+          f.scriptCode || 'Shared',
+          f.label,
+          f.note || '',
+          f.url,
+          toDateKey(new Date(f.createdAt || Date.now()))
+        ].map(csvCell).join(','));
+      });
+      downloadFile(rows.join('\n'), `daylog-drive-files-${todayKey()}.csv`, 'text/csv');
+      showToast('Exported Drive files CSV');
+    });
+    $('readerToggleAddFileBtn')?.addEventListener('click', () => {
+      const form = $('readerFileForm');
+      const open = form.classList.contains('hidden');
+      form.classList.toggle('hidden', !open);
+      if (open) $('readerFileUrl').focus();
+    });
+    $('readerCancelFileBtn')?.addEventListener('click', () => $('readerFileForm').classList.add('hidden'));
+    $('readerFileForm')?.addEventListener('submit', e => {
+      e.preventDefault();
+      const s = getScriptById(ui.readerScriptId);
+      if (!s) return;
+      const url = $('readerFileUrl').value.trim();
+      if (!safeUrl(url)) { showToast('⚠ Paste a valid https:// Drive link.'); return; }
+      const item = createDriveFile({
+        scriptCode: s.code,
+        url,
+        tag: $('readerFileTag').value || 'raw',
+        label: $('readerFileLabel').value.trim(),
+        note: $('readerFileNote').value.trim()
+      });
+      s.mine = true;
+      saveState();
+      $('readerFileUrl').value = '';
+      $('readerFileLabel').value = '';
+      $('readerFileNote').value = '';
+      $('readerFileForm').classList.add('hidden');
+      renderReaderFiles(s);
+      if (ui.view === 'content') renderContentView();
+      if (ui.view === 'files') renderFilesView();
+      showToast(`Tagged ${DRIVE_TAG_META[item.tag].short} on ${s.code}`);
+    });
+    $('driveFileEditForm')?.addEventListener('submit', saveDriveFileEdit);
+    $('driveEditDeleteBtn')?.addEventListener('click', () => {
+      const id = $('driveEditId').value;
+      closeModal('driveFileModal');
+      if (id) deleteDriveFile(id);
+    });
+
     // Modal closing
     document.querySelectorAll('[data-close-modal]').forEach(btn => btn.addEventListener('click', () => closeModal(btn.dataset.closeModal)));
     document.querySelectorAll('.modal-backdrop').forEach(bd => bd.addEventListener('click', e => { if (e.target === bd) closeModal(bd.id); }));
@@ -3873,7 +4365,7 @@ function jsonOut(obj) {
         return;
       }
       if (e.key === 'Escape') {
-        ['browserModal','readerModal','syncModal','scriptModal','importSheetModal','editModal','settingsModal','shortcutsModal'].forEach(closeModal);
+        ['browserModal','readerModal','syncModal','scriptModal','importSheetModal','editModal','driveFileModal','settingsModal','shortcutsModal'].forEach(closeModal);
         return;
       }
       const readerOpen = !$('readerModal').classList.contains('hidden');
@@ -3895,8 +4387,9 @@ function jsonOut(obj) {
       else if (e.key === 'ArrowRight' && ui.view === 'daily') selectDate(addDays(ui.selectedDate, 1));
       else if (e.key === '1') switchView('content');
       else if (e.key === '2') switchView('daily');
-      else if (e.key === '3') switchView('insights');
-      else if (e.key === '4') switchView('reports');
+      else if (e.key === '3') switchView('files');
+      else if (e.key === '4') switchView('insights');
+      else if (e.key === '5') switchView('reports');
     });
 
     window.addEventListener('storage', e => {
