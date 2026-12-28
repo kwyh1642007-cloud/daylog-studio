@@ -1,0 +1,1370 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Daylog Studio V2.0 — Script, Shoot &amp; Edit Tracker</title>
+  <meta name="theme-color" content="#08090f">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Daylog">
+  <link rel="manifest" href="manifest.json">
+  <meta name="description" content="Minimalist dark tracker for video editors and videographers: Script IDs, shoot &amp; edit dates, teleprompter script reader, and automatic Google Sheets report sync.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%234F8CFF'/%3E%3Cstop offset='1' stop-color='%239B6BFF'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='8' fill='url(%23g)'/%3E%3Cpath d='M12.5 10.5l9.5 5.5-9.5 5.5z' fill='%23FFFFFF'/%3E%3Ccircle cx='23.5' cy='8.5' r='3' fill='%23FF4D5E'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Google+Sans:ital,wght@0,400..700;1,400..700&family=Noto+Sans+Myanmar:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <script>
+    (function () {
+      try {
+        var raw = localStorage.getItem('daylog_studio_v3');
+        var theme = 'dark';
+        if (raw) {
+          var parsed = JSON.parse(raw);
+          if (parsed && parsed.settings && (parsed.settings.theme === 'dark' || parsed.settings.theme === 'light')) {
+            theme = parsed.settings.theme;
+          }
+        }
+        document.documentElement.setAttribute('data-theme', theme);
+      } catch (e) {
+        document.documentElement.setAttribute('data-theme', 'dark');
+      }
+    })();
+  </script>
+</head>
+<body>
+  <!-- Subtle minimalist ambient aurora (blue / purple / red) -->
+  <div class="ambient-bg" aria-hidden="true">
+    <span class="orb orb-blue"></span>
+    <span class="orb orb-purple"></span>
+    <span class="orb orb-red"></span>
+  </div>
+
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="topbar-inner">
+        <a href="#content" class="brand" id="brandHome" aria-label="Daylog Studio home">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+              <rect x="3" y="6" width="13" height="12" rx="2"/>
+              <path d="M16 10l5-3v10l-5-3z"/>
+            </svg>
+            <span class="brand-rec-dot"></span>
+          </span>
+          <span class="brand-text">
+            <span class="brand-name">Daylog</span>
+            <span class="brand-sub">Studio · V2</span>
+          </span>
+        </a>
+
+        <nav class="nav-tabs" id="navTabs" role="tablist" aria-label="Workspace views">
+          <span class="nav-indicator" id="navIndicator" aria-hidden="true"></span>
+          <button type="button" class="nav-tab active" role="tab" aria-selected="true" data-view="content" id="tabContent">
+            <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="3.5" width="14" height="13" rx="2"/>
+              <path d="M3 8h14M8 8v8.5"/>
+            </svg>
+            <span>Content</span>
+          </button>
+          <button type="button" class="nav-tab" role="tab" aria-selected="false" data-view="daily" id="tabDaily">
+            <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="4" width="14" height="13" rx="2.5"/>
+              <path d="M3 8h14M7 2.5v3M13 2.5v3M7 12l2 2 4-4"/>
+            </svg>
+            <span>Daily Log</span>
+          </button>
+          <button type="button" class="nav-tab" role="tab" aria-selected="false" data-view="insights" id="tabInsights">
+            <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4 16V10M10 16V4M16 16v-8"/>
+            </svg>
+            <span>Insights</span>
+          </button>
+          <button type="button" class="nav-tab" role="tab" aria-selected="false" data-view="reports" id="tabReports">
+            <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M5 3.5h7.5L16 7v9.5a1.5 1.5 0 0 1-1.5 1.5h-9.5A1.5 1.5 0 0 1 3.5 16.5V5A1.5 1.5 0 0 1 5 3.5z"/>
+              <path d="M12 3.5V7h3.5M7 10.5h6M7 13.5h4"/>
+            </svg>
+            <span>Reports</span>
+          </button>
+        </nav>
+
+        <div class="topbar-actions">
+          <button type="button" class="sync-pill" id="topbarSyncBtn" title="Google Sheets auto-sync setup &amp; queue">
+            <span class="sync-dot" id="topbarSyncDot" aria-hidden="true"></span>
+            <span id="topbarSyncLabel">Sheets</span>
+          </button>
+          <button type="button" class="timer-pill" id="topbarTimerBtn" title="Start or toggle live REC / Edit timer (S)">
+            <span class="timer-dot" aria-hidden="true"></span>
+            <span id="topbarTimerLabel">Timer</span>
+          </button>
+          <button type="button" class="icon-btn" id="shortcutsBtn" title="How to use &amp; shortcuts (?)" aria-label="How to use and keyboard shortcuts">
+            <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="10" cy="10" r="7.5"/>
+              <path d="M8 7.8a2.1 2.1 0 0 1 4 .6c0 1.4-2 1.6-2 3.1M10 14.3h.01"/>
+            </svg>
+          </button>
+          <button type="button" class="icon-btn" id="settingsBtn" title="Settings &amp; data backup" aria-label="Settings and data backup">
+            <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="10" cy="10" r="2.7"/>
+              <path d="M10 2.5l.7 1.9a6 6 0 0 1 1.7.7l1.8-.8 1.5 1.5-.8 1.8a6 6 0 0 1 .7 1.7l1.9.7v2.1l-1.9.7a6 6 0 0 1-.7 1.7l.8 1.8-1.5 1.5-1.8-.8a6 6 0 0 1-1.7.7l-.7 1.9H8.9l-.7-1.9a6 6 0 0 1-1.7-.7l-1.8.8-1.5-1.5.8-1.8a6 6 0 0 1-.7-1.7L1.5 11V8.9l1.9-.7a6 6 0 0 1 .7-1.7l-.8-1.8 1.5-1.5 1.8.8a6 6 0 0 1 1.7-.7l.7-1.9h1.1z" transform="scale(0.95) translate(0.5, 0.5)"/>
+            </svg>
+          </button>
+          <button type="button" class="icon-btn" id="themeBtn" title="Toggle theme" aria-label="Toggle theme">
+            <svg class="icon-sun" viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+              <circle cx="10" cy="10" r="3.5"/>
+              <path d="M10 2.2v1.6M10 16.2v1.6M2.2 10h1.6M16.2 10h1.6M4.5 4.5l1.1 1.1M14.4 14.4l1.1 1.1M15.5 4.5l-1.1 1.1M5.6 14.4l-1.1 1.1"/>
+            </svg>
+            <svg class="icon-moon" viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M16.5 12.6A7.2 7.2 0 0 1 7.4 3.5a7.2 7.2 0 1 0 9.1 9.1z"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="main-container">
+      <!-- New Device / Google Sign-In Prompt Banner -->
+      <div id="newDeviceBanner" class="device-banner hidden" role="region" aria-label="Google account and device setup">
+        <div class="device-banner-text">
+          <strong>Using a new device?</strong>
+          <span>Sign in to Google in this browser and connect your Sheet / Apps Script link to auto-write into <code>JA — Junior Editor</code>.</span>
+        </div>
+        <div class="device-banner-actions">
+          <a href="https://accounts.google.com/" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">Sign in to Google ↗</a>
+          <button type="button" class="btn btn-primary btn-sm" id="deviceBannerConnectBtn">Add Sheet Link</button>
+          <button type="button" class="icon-btn" id="deviceBannerDismissBtn" title="Dismiss on this device" aria-label="Dismiss">
+            <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 5l10 10M15 5L5 15"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Active Live Timer Banner -->
+      <div id="liveTimerBanner" class="live-timer-banner hidden" role="status" aria-live="polite">
+        <div class="timer-banner-left">
+          <span class="timer-pulse" id="timerPulseDot" aria-hidden="true"></span>
+          <div class="timer-banner-info">
+            <input type="text" id="timerTaskInput" class="timer-task-input" placeholder="What are you shooting or editing right now?" aria-label="Current timer task">
+            <div class="timer-meta">
+              <span id="timerStatusText">REC</span>
+              <span>•</span>
+              <span id="timerClockDisplay" class="mono">00:00:00</span>
+              <span id="timerScriptBadge" class="timer-script-badge hidden"></span>
+            </div>
+          </div>
+        </div>
+        <div class="timer-banner-actions">
+          <select id="timerScriptSelect" class="meta-select mono-select" aria-label="Link timer to Script ID"></select>
+          <select id="timerTypeSelect" class="meta-select" aria-label="Timer activity type">
+            <option value="edit">Edit</option>
+            <option value="shoot">Shoot</option>
+            <option value="revision">Revision</option>
+            <option value="event">Event</option>
+            <option value="meeting">Meeting</option>
+            <option value="gear">Gear</option>
+            <option value="admin">Admin</option>
+            <option value="general">Other</option>
+          </select>
+          <button type="button" class="btn btn-secondary btn-sm" id="timerTogglePauseBtn">Pause</button>
+          <button type="button" class="btn btn-primary btn-sm" id="timerFinishLogBtn">Log Done</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="timerDiscardBtn" title="Discard timer">Discard</button>
+        </div>
+      </div>
+
+      <!-- ==================== CONTENT CALENDAR VIEW ==================== -->
+      <section id="viewContent" class="view active" aria-labelledby="tabContent">
+        <div class="view-header">
+          <div>
+            <div class="date-eyebrow">
+              <span class="relative-badge badge-purple">Content Calendar</span>
+              <span class="goal-hint" id="sampleNoticeHint">Sample December scripts — click any Script ID to read</span>
+            </div>
+            <h1 class="page-title">Scripts &amp; Shoots</h1>
+          </div>
+          <div class="header-actions">
+            <a href="#" id="openSheetShortcut" class="btn btn-ghost hidden" target="_blank" rel="noopener noreferrer">Calendar Sheet ↗</a>
+            <a href="#" id="openReportSheetShortcut" class="btn btn-ghost hidden" target="_blank" rel="noopener noreferrer">Report Sheet ↗</a>
+            <button type="button" class="btn btn-secondary" id="openImportSheetBtn">
+              <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M10 3.5v9M6.5 9L10 12.5 13.5 9M4 14.5v1a1.5 1.5 0 0 0 1.5 1.5h9a1.5 1.5 0 0 0 1.5-1.5v-1"/>
+              </svg>
+              <span>Import Sheet</span>
+            </button>
+            <button type="button" class="btn btn-primary" id="newScriptBtn">+ New Script</button>
+          </div>
+        </div>
+
+        <!-- Smart Automation Command Bar -->
+        <form id="quickCmdForm" class="card cmd-card" autocomplete="off">
+          <div class="cmd-row">
+            <span class="cmd-icon" aria-hidden="true">
+              <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M11 2.5L4.5 11H10l-1 6.5L15.5 9H10l1-6.5z"/>
+              </svg>
+            </span>
+            <input
+              type="text"
+              id="quickCmdInput"
+              class="cmd-input"
+              placeholder="Just type what you did:  shot 072   ·   edited 069 1h   ·   shot 072, 070 yesterday   ·   meeting sync 30m"
+              aria-label="Quick automation command"
+            >
+            <button type="submit" class="btn btn-primary btn-sm cmd-submit" id="quickCmdSubmitBtn">Run</button>
+          </div>
+          <div id="quickCmdPreview" class="cmd-preview hidden"></div>
+          <div id="quickCmdSuggest" class="cmd-suggest hidden" role="listbox" aria-label="Matching scripts"></div>
+          <div class="cmd-hints" id="quickCmdHints">
+            <span class="cmd-hints-label">Try:</span>
+            <button type="button" class="cmd-hint-chip" data-cmd-example="shot 072">shot 072</button>
+            <button type="button" class="cmd-hint-chip" data-cmd-example="edited 069 1h">edited 069 1h</button>
+            <button type="button" class="cmd-hint-chip" data-cmd-example="editing 070">editing 070</button>
+            <button type="button" class="cmd-hint-chip" data-cmd-example="shot 072, 080 yesterday">shot 072, 080 yesterday</button>
+            <button type="button" class="cmd-hint-chip" data-cmd-example="meeting weekly sync 30m">meeting weekly sync 30m</button>
+          </div>
+        </form>
+
+        <!-- Dedicated Month Tabs (one tab per calendar month) -->
+        <div class="month-tabs-bar" role="tablist" aria-label="Calendar months">
+          <div class="month-tabs-list" id="monthTabsList"></div>
+          <button type="button" class="month-tab-add" id="addMonthBtn" title="Add a new monthly content calendar">+ Month</button>
+        </div>
+
+        <!-- My Work vs All Calendar Scope Toggle -->
+        <div class="scope-bar">
+          <div class="segmented-control" role="group" aria-label="Calendar scope">
+            <button type="button" class="seg-btn active" data-content-scope="mine" id="scopeMineBtn">My Work <span class="scope-count" id="scopeMineCount">0</span></button>
+            <button type="button" class="seg-btn" data-content-scope="all" id="scopeAllBtn">All Calendar <span class="scope-count" id="scopeAllCount">0</span></button>
+          </div>
+          <span class="goal-hint" id="scopeHelperText">Showing only videos you shot, edited, or claimed — keeping the team sheet tidy.</span>
+        </div>
+
+        <!-- Pipeline KPI Row -->
+        <div class="kpi-grid kpi-grid-5">
+          <button type="button" class="kpi-card kpi-accent-purple" data-pipeline-filter="all">
+            <div class="kpi-label">Total Content IDs</div>
+            <div class="kpi-value-row"><span class="kpi-value" id="cntTotal">0</span></div>
+            <div class="kpi-footnote" id="cntMonthLabel">December 2026</div>
+          </button>
+          <button type="button" class="kpi-card kpi-accent-slate" data-pipeline-filter="scripted">
+            <div class="kpi-label">Idea / Script</div>
+            <div class="kpi-value-row"><span class="kpi-value" id="cntScripted">0</span></div>
+            <div class="kpi-footnote">To shoot / plan</div>
+          </button>
+          <button type="button" class="kpi-card kpi-accent-red" data-pipeline-filter="shot">
+            <div class="kpi-label">Shot · To Edit</div>
+            <div class="kpi-value-row"><span class="kpi-value" id="cntShot">0</span></div>
+            <div class="kpi-footnote">In edit queue</div>
+          </button>
+          <button type="button" class="kpi-card kpi-accent-violet" data-pipeline-filter="editing">
+            <div class="kpi-label">Editing</div>
+            <div class="kpi-value-row"><span class="kpi-value" id="cntEditing">0</span></div>
+            <div class="kpi-footnote">On timeline</div>
+          </button>
+          <button type="button" class="kpi-card kpi-accent-blue" data-pipeline-filter="done">
+            <div class="kpi-label">Ready / Published</div>
+            <div class="kpi-value-row"><span class="kpi-value" id="cntDone">0</span></div>
+            <div class="kpi-footnote" id="cntDeliveredNote">0 published</div>
+          </button>
+        </div>
+
+        <!-- Toolbar -->
+        <div class="content-toolbar">
+          <div class="search-box">
+            <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="9" cy="9" r="5.5"/>
+              <path d="M13.2 13.2L17 17"/>
+            </svg>
+            <input type="search" id="contentSearchInput" placeholder="Search Script ID (e.g. DEC-004), title, sender, or script text…" aria-label="Search scripts">
+          </div>
+
+          <div class="filter-controls">
+            <select id="contentMonthFilter" class="filter-select hidden" aria-label="Filter by month"></select>
+            <select id="contentSenderFilter" class="filter-select" aria-label="Filter by sender">
+              <option value="all">All senders</option>
+            </select>
+            <select id="contentPlatformFilter" class="filter-select hidden" aria-label="Filter by platform">
+              <option value="all">All platforms</option>
+            </select>
+            <select id="contentSortSelect" class="filter-select" aria-label="Sort scripts">
+              <option value="active-first">Active queue first</option>
+              <option value="post-desc">Post date (newest)</option>
+              <option value="post-asc">Post date (oldest)</option>
+              <option value="id-asc">ID (A → Z)</option>
+              <option value="id-desc">ID (Z → A)</option>
+              <option value="shoot-desc">Recent shoot</option>
+              <option value="edit-desc">Recent edit</option>
+            </select>
+            <div class="segmented-control compact" role="group" aria-label="Display mode">
+              <button type="button" class="seg-btn active" data-layout="table" title="Table view">Table</button>
+              <button type="button" class="seg-btn" data-layout="cards" title="Card grid view">Cards</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Status Filter Pills -->
+        <div class="status-pills-row" id="statusFilterPills" role="group" aria-label="Filter by status">
+          <button type="button" class="status-filter-pill active" data-status="all">All</button>
+          <button type="button" class="status-filter-pill" data-status="idea"><span class="sdot idea"></span>Idea</button>
+          <button type="button" class="status-filter-pill" data-status="scripted"><span class="sdot scripted"></span>Script Ready</button>
+          <button type="button" class="status-filter-pill" data-status="shot"><span class="sdot shot"></span>Shot</button>
+          <button type="button" class="status-filter-pill" data-status="editing"><span class="sdot editing"></span>Editing</button>
+          <button type="button" class="status-filter-pill" data-status="edited"><span class="sdot edited"></span>Edited</button>
+          <button type="button" class="status-filter-pill" data-status="ready"><span class="sdot ready"></span>Ready to Post</button>
+          <button type="button" class="status-filter-pill" data-status="published"><span class="sdot published"></span>Published</button>
+          <button type="button" class="btn btn-ghost btn-sm hidden" id="clearContentFiltersBtn">Clear filters</button>
+        </div>
+
+        <!-- Table / Card Output -->
+        <div id="contentListContainer"></div>
+      </section>
+
+      <!-- ==================== DAILY LOG VIEW ==================== -->
+      <section id="viewDaily" class="view" aria-labelledby="tabDaily">
+        <div class="date-header">
+          <div class="date-title-group">
+            <div class="date-eyebrow">
+              <span id="dateRelativeBadge" class="relative-badge">Today</span>
+              <span id="dailyGoalHint" class="goal-hint"></span>
+            </div>
+            <h1 id="selectedDateHeading" class="page-title">Monday, December 28</h1>
+          </div>
+          <div class="date-controls">
+            <button type="button" class="btn btn-secondary btn-icon-only" id="prevDayBtn" aria-label="Previous day" title="Previous day (←)">
+              <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 5l-5 5 5 5"/></svg>
+            </button>
+            <button type="button" class="btn btn-secondary" id="todayBtn">Today</button>
+            <button type="button" class="btn btn-secondary btn-icon-only" id="nextDayBtn" aria-label="Next day" title="Next day (→)">
+              <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 5l5 5-5 5"/></svg>
+            </button>
+            <label class="btn btn-secondary btn-date-picker" title="Jump to date">
+              <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="4" width="14" height="13" rx="2"/>
+                <path d="M3 8h14M7 2.5v3M13 2.5v3"/>
+              </svg>
+              <span>Calendar</span>
+              <input type="date" id="datePickerInput" aria-label="Jump to date">
+            </label>
+          </div>
+        </div>
+
+        <!-- 7-Day Activity Strip -->
+        <div class="week-strip-wrap">
+          <button type="button" class="week-nav-btn" id="prevWeekBtn" aria-label="Previous week">
+            <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5l-5 5 5 5"/></svg>
+          </button>
+          <div id="weekStrip" class="week-strip" role="group" aria-label="Week days"></div>
+          <button type="button" class="week-nav-btn" id="nextWeekBtn" aria-label="Next week">
+            <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5l5 5-5 5"/></svg>
+          </button>
+        </div>
+
+        <!-- Summary KPI Row -->
+        <div class="kpi-grid">
+          <div class="kpi-card kpi-accent-red">
+            <div class="kpi-label">Shot</div>
+            <div class="kpi-value-row">
+              <span class="kpi-value" id="kpiShotCount">0</span>
+              <span class="kpi-sub">scripts</span>
+            </div>
+            <div class="kpi-footnote mono" id="kpiShotIds">—</div>
+          </div>
+          <div class="kpi-card kpi-accent-blue">
+            <div class="kpi-label">Edited</div>
+            <div class="kpi-value-row">
+              <span class="kpi-value" id="kpiEditedCount">0</span>
+              <span class="kpi-sub">cuts</span>
+            </div>
+            <div class="kpi-footnote mono" id="kpiEditedIds">—</div>
+          </div>
+          <div class="kpi-card kpi-accent-purple">
+            <div class="kpi-label">Time Logged</div>
+            <div class="kpi-value-row">
+              <span class="kpi-value" id="kpiTimeValue">0m</span>
+              <span class="kpi-sub" id="kpiDoneTotalSub">0 items</span>
+            </div>
+            <div class="progress-track" aria-hidden="true">
+              <div class="progress-fill" id="kpiGoalFill" style="width: 0%"></div>
+            </div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Current Streak</div>
+            <div class="kpi-value-row">
+              <span class="kpi-value" id="kpiStreakValue">0</span>
+              <span class="kpi-sub" id="kpiStreakSub">days</span>
+            </div>
+            <div class="kpi-footnote" id="kpiBestStreakNote">Best: 0 days</div>
+          </div>
+        </div>
+
+        <!-- Main Workspace Grid -->
+        <div class="workspace-grid">
+          <div class="workspace-main">
+            <!-- Quick Capture Card -->
+            <form id="captureForm" class="card capture-card" autocomplete="off">
+              <div class="capture-input-row">
+                <button type="button" id="captureStatusToggle" class="status-circle checked" title="Toggle Done / In Progress" aria-label="Toggle status between Done and In Progress">
+                  <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3.2 8.3l3.1 3.1 6.5-6.6"/></svg>
+                </button>
+                <input
+                  type="text"
+                  id="captureTitle"
+                  class="capture-title-input"
+                  placeholder="Note a shoot, edit, revision, or task… (auto-queues to Report Sheet)"
+                  aria-label="Work accomplished"
+                  required
+                >
+                <button type="submit" class="btn btn-primary capture-submit">
+                  <span id="captureSubmitLabel">Log Work</span>
+                </button>
+              </div>
+
+              <div class="capture-meta-bar">
+                <select id="captureType" class="meta-select" aria-label="Work type">
+                  <optgroup label="Content Work">
+                    <option value="edit">Edit</option>
+                    <option value="shoot">Shoot</option>
+                    <option value="revision">Revision</option>
+                  </optgroup>
+                  <optgroup label="Non-Content Work">
+                    <option value="event">Event / Coverage</option>
+                    <option value="meeting">Meeting</option>
+                    <option value="gear">Gear / Studio</option>
+                    <option value="admin">Admin / Backup</option>
+                    <option value="general">Other Task</option>
+                  </optgroup>
+                </select>
+
+                <select id="captureScriptId" class="meta-select mono-select" aria-label="Link to Script ID"></select>
+
+                <div class="meta-group duration-chips" role="group" aria-label="Quick duration">
+                  <button type="button" class="chip-btn" data-duration="30">30m</button>
+                  <button type="button" class="chip-btn" data-duration="60">1h</button>
+                  <button type="button" class="chip-btn" data-duration="120">2h</button>
+                  <input type="number" id="captureDuration" class="custom-duration-input" min="0" max="1440" step="5" placeholder="min" aria-label="Duration in minutes">
+                </div>
+
+                <button type="button" class="meta-link-btn" id="toggleExtraFieldsBtn" aria-expanded="false" aria-controls="captureExtras">+ Notes / Link</button>
+              </div>
+
+              <div id="captureExtras" class="capture-extras hidden">
+                <div class="extras-grid">
+                  <div>
+                    <label class="field-label" for="captureNotes">Details, gear, or feedback notes</label>
+                    <textarea id="captureNotes" class="field-textarea" rows="2" placeholder="Optional camera setup, revision details, or delivery note…"></textarea>
+                  </div>
+                  <div class="extras-side">
+                    <div>
+                      <label class="field-label" for="captureLink">Footage / draft / Drive link</label>
+                      <input type="url" id="captureLink" class="field-input" placeholder="https://drive.google.com/...">
+                    </div>
+                    <div>
+                      <label class="field-label" for="captureTime">Time</label>
+                      <input type="time" id="captureTime" class="field-input">
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </form>
+
+            <!-- Search & Filters -->
+            <div class="filter-bar">
+              <div class="search-box">
+                <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="9" cy="9" r="5.5"/>
+                  <path d="M13.2 13.2L17 17"/>
+                </svg>
+                <input type="search" id="searchInput" placeholder="Search daily log or Script ID…" aria-label="Search work entries">
+                <button type="button" class="search-scope-btn" id="searchScopeBtn" title="Toggle searching selected day or all days">Day</button>
+              </div>
+
+              <div class="filter-controls">
+                <select id="filterType" class="filter-select" aria-label="Filter by work type">
+                  <option value="all">All work</option>
+                  <option value="content_only">Content only</option>
+                  <option value="non_content">Non-content only</option>
+                  <option value="shoot">Shoots</option>
+                  <option value="edit">Edits</option>
+                  <option value="revision">Revisions</option>
+                  <option value="event">Events</option>
+                  <option value="meeting">Meetings</option>
+                  <option value="gear">Gear / Studio</option>
+                  <option value="admin">Admin / Backup</option>
+                  <option value="general">Other</option>
+                </select>
+                <select id="sortOrder" class="filter-select" aria-label="Sort entries">
+                  <option value="newest">Newest</option>
+                  <option value="oldest">Oldest</option>
+                  <option value="duration">Longest</option>
+                </select>
+                <button type="button" class="btn btn-ghost btn-sm hidden" id="clearFiltersBtn">Clear</button>
+              </div>
+            </div>
+
+            <div id="entriesContainer" class="entries-container"></div>
+          </div>
+
+          <!-- Right Sidebar -->
+          <aside class="workspace-side">
+            <div class="card side-card">
+              <div class="side-card-header">
+                <h2 class="side-card-title">Daily Wrap-up</h2>
+                <span id="noteSavedStatus" class="saved-badge">Auto-saved</span>
+              </div>
+
+              <div class="note-field">
+                <label class="field-label" for="noteHighlight">Shipped / Key win</label>
+                <textarea id="noteHighlight" class="field-textarea compact" rows="2" placeholder="Which IDs wrapped cleanly today?"></textarea>
+              </div>
+
+              <div class="note-field">
+                <label class="field-label" for="noteBlockers">Waiting on / blockers</label>
+                <textarea id="noteBlockers" class="field-textarea compact" rows="2" placeholder="Pending script, audio fix, manager review…"></textarea>
+              </div>
+
+              <div class="note-field">
+                <div class="field-label-row">
+                  <label class="field-label" for="noteNext">Tomorrow's shoot/edit plan</label>
+                  <button type="button" class="inline-action-btn" id="promoteNextBtn" title="Queue on next day">+ Queue</button>
+                </div>
+                <textarea id="noteNext" class="field-textarea compact" rows="2" placeholder="e.g., Shoot DEC-008 & cut DEC-007"></textarea>
+              </div>
+            </div>
+
+            <div class="card side-card">
+              <div class="side-card-header">
+                <h2 class="side-card-title">Up Next Queue</h2>
+                <span id="upNextCount" class="muted-meta">0</span>
+              </div>
+              <div id="upNextList" class="up-next-list"></div>
+            </div>
+
+            <div class="card side-card quick-actions-card">
+              <button type="button" class="btn btn-secondary btn-full" id="quickCopyEodBtn">Copy for JA — Junior Editor</button>
+              <button type="button" class="btn btn-ghost btn-full" id="openSyncFromSideBtn">Configure Sheet Auto-Sync →</button>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- ==================== INSIGHTS VIEW ==================== -->
+      <section id="viewInsights" class="view" aria-labelledby="tabInsights">
+        <div class="view-header">
+          <div>
+            <h1 class="page-title">Production Insights</h1>
+            <p class="page-subtitle">Shoots, edits, senders, and delivery consistency at a glance.</p>
+          </div>
+          <div class="segmented-control" role="group" aria-label="Insights range">
+            <button type="button" class="seg-btn" data-range="30">30 days</button>
+            <button type="button" class="seg-btn active" data-range="90">90 days</button>
+            <button type="button" class="seg-btn" data-range="all">All time</button>
+          </div>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi-card kpi-accent-red">
+            <div class="kpi-label">Scripts Shot</div>
+            <div class="kpi-value-row"><span class="kpi-value" id="insTotalShot">0</span></div>
+            <div class="kpi-footnote" id="insWaitingShoot">0 still to shoot</div>
+          </div>
+          <div class="kpi-card kpi-accent-blue">
+            <div class="kpi-label">Scripts Edited</div>
+            <div class="kpi-value-row"><span class="kpi-value" id="insTotalEdited">0</span></div>
+            <div class="kpi-footnote" id="insWaitingEdit">0 waiting for edit</div>
+          </div>
+          <div class="kpi-card kpi-accent-purple">
+            <div class="kpi-label">Focus Time</div>
+            <div class="kpi-value-row"><span class="kpi-value" id="insTotalTime">0m</span><span class="kpi-sub">logged</span></div>
+            <div class="kpi-footnote" id="insActiveDays">0 active days</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Current Streak</div>
+            <div class="kpi-value-row"><span class="kpi-value" id="insCurrentStreak">0</span><span class="kpi-sub">days</span></div>
+            <div class="kpi-footnote" id="insBestStreakNote">Best: 0 days</div>
+          </div>
+        </div>
+
+        <div class="card chart-card">
+          <div class="card-header-row">
+            <div>
+              <h2 class="card-title">Activity Heatmap</h2>
+              <p class="card-subtitle">Shoots, edits, and logs over the last 12 weeks — click any day to open.</p>
+            </div>
+            <div class="heatmap-legend" aria-hidden="true">
+              <span>Less</span>
+              <span class="hm-cell level-0"></span>
+              <span class="hm-cell level-1"></span>
+              <span class="hm-cell level-2"></span>
+              <span class="hm-cell level-3"></span>
+              <span class="hm-cell level-4"></span>
+              <span>More</span>
+            </div>
+          </div>
+          <div id="heatmapContainer" class="heatmap-container"></div>
+        </div>
+
+        <div class="insights-grid">
+          <div class="card chart-card">
+            <div class="card-header-row">
+              <div>
+                <h2 class="card-title">Last 14 Days</h2>
+                <p class="card-subtitle">Shoots <span class="legend-dot red"></span> vs Edits <span class="legend-dot blue"></span> &amp; Tasks <span class="legend-dot purple"></span></p>
+              </div>
+              <div class="segmented-control compact" role="group" aria-label="Chart metric">
+                <button type="button" class="seg-btn active" data-metric="count">Items</button>
+                <button type="button" class="seg-btn" data-metric="minutes">Hours</button>
+              </div>
+            </div>
+            <div id="dailyChartContainer" class="daily-chart-container"></div>
+          </div>
+
+          <div class="card chart-card">
+            <div class="card-header-row">
+              <div>
+                <h2 class="card-title">Work Mix, Senders &amp; Format</h2>
+                <p class="card-subtitle">Content vs non-content work and script sources.</p>
+              </div>
+            </div>
+            <div id="insightsWorkMixBreakdown" class="breakdown-list"></div>
+            <hr class="subtle-divider">
+            <div id="insightsSenderBreakdown" class="breakdown-list"></div>
+            <hr class="subtle-divider">
+            <div id="insightsPlatformBreakdown" class="breakdown-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== REPORTS VIEW ==================== -->
+      <section id="viewReports" class="view" aria-labelledby="tabReports">
+        <div class="view-header">
+          <div>
+            <h1 class="page-title">Production Reports</h1>
+            <p class="page-subtitle">Clean updates by Script ID for the Digital Marketing Exec Manager &amp; Content Writer.</p>
+          </div>
+          <div class="header-actions">
+            <button type="button" class="btn btn-secondary" id="openSyncFromReportsBtn">Google Sheet Auto-Sync</button>
+          </div>
+        </div>
+
+        <div class="reports-grid">
+          <div class="card report-controls-card">
+            <h2 class="side-card-title">Report Type</h2>
+            <div class="segmented-control full" style="margin-top:8px" role="group" aria-label="Report mode">
+              <button type="button" class="seg-btn active" data-report-mode="daily">Daily Updates</button>
+              <button type="button" class="seg-btn" data-report-mode="sheet">Master Tracker</button>
+            </div>
+
+            <h2 class="side-card-title spaced">Date Range</h2>
+            <div class="preset-grid" role="group" aria-label="Report presets">
+              <button type="button" class="preset-btn active" data-preset="today">Today</button>
+              <button type="button" class="preset-btn" data-preset="yesterday">Yesterday</button>
+              <button type="button" class="preset-btn" data-preset="standup">Yesterday + Today</button>
+              <button type="button" class="preset-btn" data-preset="week">This Week</button>
+              <button type="button" class="preset-btn" data-preset="month">This Month</button>
+              <button type="button" class="preset-btn" data-preset="custom">Custom</button>
+            </div>
+
+            <div id="customRangeFields" class="custom-range-fields hidden">
+              <div>
+                <label class="field-label" for="reportStart">From</label>
+                <input type="date" id="reportStart" class="field-input">
+              </div>
+              <div>
+                <label class="field-label" for="reportEnd">To</label>
+                <input type="date" id="reportEnd" class="field-input">
+              </div>
+            </div>
+
+            <h2 class="side-card-title spaced">Format</h2>
+            <div class="segmented-control full" role="group" aria-label="Export format">
+              <button type="button" class="seg-btn active" data-format="ja_tsv" title="Exact A:N columns to paste straight into JA — Junior Editor">JA Sheet</button>
+              <button type="button" class="seg-btn" data-format="markdown">Slack</button>
+              <button type="button" class="seg-btn" data-format="plain">Text</button>
+              <button type="button" class="seg-btn" data-format="csv">CSV</button>
+            </div>
+
+            <h2 class="side-card-title spaced">Include</h2>
+            <div class="checkbox-list">
+              <label class="check-row"><input type="checkbox" id="optIncludeSender" checked><span>Sender (Manager / Writer)</span></label>
+              <label class="check-row"><input type="checkbox" id="optIncludeDates" checked><span>Shoot &amp; Edit dates</span></label>
+              <label class="check-row"><input type="checkbox" id="optIncludeDuration" checked><span>Time durations</span></label>
+              <label class="check-row"><input type="checkbox" id="optIncludeNotes" checked><span>Notes &amp; links</span></label>
+              <label class="check-row"><input type="checkbox" id="optIncludeWrapup" checked><span>Daily wrap-up notes</span></label>
+            </div>
+          </div>
+
+          <div class="card report-preview-card">
+            <div class="card-header-row">
+              <div>
+                <h2 class="card-title">Preview</h2>
+                <p class="card-subtitle" id="reportMetaSummary">0 items</p>
+              </div>
+              <div class="btn-group">
+                <button type="button" class="btn btn-secondary btn-sm" id="downloadReportBtn">Download</button>
+                <button type="button" class="btn btn-primary btn-sm" id="copyReportBtn">Copy Report</button>
+              </div>
+            </div>
+            <pre id="reportPreview" class="report-preview" tabindex="0"></pre>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- ==================== SCRIPT READER & TELEPROMPTER MODAL ==================== -->
+  <div id="readerModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="readerTitle">
+    <div class="modal-card modal-reader">
+      <div class="reader-header">
+        <div class="reader-header-left">
+          <div class="reader-id-row">
+            <button type="button" id="readerIdBadge" class="script-id-chip large copyable" title="Click to copy Script ID">DEC-001</button>
+            <span id="readerAliasBadge" class="alias-pill hidden"></span>
+            <span id="readerStatusBadge" class="pipeline-badge scripted">To Shoot</span>
+            <span id="readerPlatformBadge" class="platform-pill">Reel</span>
+            <span id="readerSenderBadge" class="sender-pill">DM Exec Manager</span>
+          </div>
+          <h2 id="readerTitle" class="reader-title">Script Title</h2>
+        </div>
+        <div class="reader-header-right">
+          <button type="button" class="icon-btn" id="readerPrevBtn" title="Previous script (←)" aria-label="Previous script">
+            <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 5l-5 5 5 5"/></svg>
+          </button>
+          <button type="button" class="icon-btn" id="readerNextBtn" title="Next script (→)" aria-label="Next script">
+            <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 5l5 5-5 5"/></svg>
+          </button>
+          <button type="button" class="btn btn-secondary btn-sm" id="readerEditScriptBtn">Edit</button>
+          <button type="button" class="icon-btn" data-close-modal="readerModal" aria-label="Close">
+            <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 5l10 10M15 5L5 15"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="reader-tracking-bar">
+        <div class="tracking-dates">
+          <div class="tracking-cell">
+            <span class="tracking-label">Post Date</span>
+            <span id="readerReceivedDate" class="tracking-val">—</span>
+          </div>
+          <div class="tracking-cell">
+            <span class="tracking-label">Shot On</span>
+            <span id="readerShootDate" class="tracking-val">Not shot yet</span>
+          </div>
+          <div class="tracking-cell">
+            <span class="tracking-label">Edited On</span>
+            <span id="readerEditDate" class="tracking-val">Not edited yet</span>
+          </div>
+          <div class="tracking-cell">
+            <span class="tracking-label">Sent By</span>
+            <span id="readerDeliveredDate" class="tracking-val">—</span>
+          </div>
+        </div>
+        <div class="tracking-actions" id="readerQuickActions">
+          <button type="button" class="btn btn-rec btn-sm" data-reader-action="shoot">● Mark Shot</button>
+          <button type="button" class="btn btn-purple btn-sm" data-reader-action="editing">Editing</button>
+          <button type="button" class="btn btn-primary btn-sm" data-reader-action="edited">Mark Edited</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-reader-action="ready">Ready</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-reader-action="published">Published</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-reader-action="timer" title="Start timer for this Script ID">⏱ Timer</button>
+        </div>
+      </div>
+
+      <div class="teleprompter-bar">
+        <div class="tp-group">
+          <div class="segmented-control compact" id="readerModeSwitch" role="group" aria-label="Script view mode">
+            <button type="button" class="seg-btn active" data-reader-mode="text">Teleprompter</button>
+            <button type="button" class="seg-btn" data-reader-mode="doc" id="readerDocModeBtn">Google Doc</button>
+          </div>
+          <button type="button" class="btn btn-secondary btn-sm" id="tpPlayBtn">▶ Auto-scroll</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="tpResetBtn">Top</button>
+          <label class="tp-speed-label" for="tpSpeedRange" id="tpSpeedWrap">Speed
+            <input type="range" id="tpSpeedRange" min="1" max="10" value="3">
+          </label>
+        </div>
+        <div class="tp-group">
+          <button type="button" class="btn btn-ghost btn-sm" id="tpFontDownBtn">A−</button>
+          <span id="tpFontSizeLabel" class="muted-meta mono">19px</span>
+          <button type="button" class="btn btn-ghost btn-sm" id="tpFontUpBtn">A+</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="readerCopyScriptBtn">Copy Script</button>
+        </div>
+      </div>
+
+      <div class="reader-script-viewport" id="readerScriptViewport">
+        <div id="readerScriptBody" class="reader-script-body"></div>
+      </div>
+      <div class="reader-doc-viewport hidden" id="readerDocViewport">
+        <iframe id="readerDocIframe" class="reader-doc-iframe" title="Google Doc Script Preview" sandbox="allow-scripts allow-same-origin allow-popups"></iframe>
+      </div>
+
+      <div class="reader-footer">
+        <div id="readerNotesWrap" class="reader-notes-wrap"></div>
+        <div class="btn-group">
+          <a href="#" id="readerDocLink" class="btn btn-secondary btn-sm hidden" target="_blank" rel="noopener noreferrer">Open Script Link ↗</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== GOOGLE SHEETS AUTO-SYNC MODAL ==================== -->
+  <div id="syncModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="syncModalTitle">
+    <div class="modal-card modal-wide">
+      <div class="modal-header">
+        <h2 id="syncModalTitle" class="modal-title">Google Sheets Auto-Sync</h2>
+        <button type="button" class="icon-btn" data-close-modal="syncModal" aria-label="Close">
+          <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 5l10 10M15 5L5 15"/></svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="account-box">
+          <div class="account-box-top">
+            <div>
+              <strong style="font-size:13px">Google Account &amp; This Device</strong>
+              <p class="settings-desc" style="margin:2px 0 0">Google logins stay in your browser (Daylog never stores passwords). On a new device, sign in to Google once and open your private Setup Link.</p>
+            </div>
+            <a href="https://accounts.google.com/" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">Open Google Sign-In ↗</a>
+          </div>
+          <div class="form-grid-2" style="margin-top:10px">
+            <div>
+              <label class="field-label" for="profileNameInput">Editor Name / Role</label>
+              <input type="text" id="profileNameInput" class="field-input" placeholder="Your Name — Junior Editor">
+            </div>
+            <div style="display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap">
+              <label class="check-row" style="height:36px">
+                <input type="checkbox" id="browserSignedInCheck">
+                <span>Signed in on this browser</span>
+              </label>
+            </div>
+          </div>
+          <div class="sync-action-row" style="margin-top:10px">
+            <button type="button" class="btn btn-secondary btn-sm" id="copySetupLinkBtn" title="Copies a link that auto-loads your sheet links on another device">Copy Multi-Device Setup Link</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="testWebhookBtn">Test Connection</button>
+          </div>
+        </div>
+
+        <div class="sync-status-banner" id="syncStatusBanner">
+          <div>
+            <strong id="syncBannerHeading">Not connected yet — events queued locally</strong>
+            <p class="settings-desc" style="margin:2px 0 0" id="syncBannerSub">Paste a Google Apps Script Web App URL below to automatically write every shoot, edit, and daily note into your Report Sheet.</p>
+          </div>
+          <span class="queue-badge mono" id="syncQueueBadge">0 queued</span>
+        </div>
+
+        <div class="form-row">
+          <label class="field-label" for="syncWebhookUrl">Apps Script Web App URL (enables automatic write to Report Sheet)</label>
+          <div class="input-with-btn">
+            <input type="url" id="syncWebhookUrl" class="field-input mono" placeholder="https://script.google.com/macros/s/.../exec">
+            <button type="button" class="btn btn-primary btn-sm" id="saveSyncWebhookBtn">Save</button>
+          </div>
+        </div>
+
+        <div class="form-grid-2">
+          <div>
+            <label class="field-label" for="syncReportUrl">Report Sheet URL (optional shortcut)</label>
+            <input type="url" id="syncReportUrl" class="field-input" placeholder="https://docs.google.com/spreadsheets/d/...">
+          </div>
+          <div>
+            <label class="field-label" for="syncReportTab">Report Sheet Tab Name</label>
+            <input type="text" id="syncReportTab" class="field-input mono" placeholder="JA — Junior Editor">
+          </div>
+        </div>
+
+        <div class="apps-script-box">
+          <div class="apps-script-header" style="margin-bottom:8px">
+            <div>
+              <strong style="font-size:12.5px">Monthly Content Calendar Sheets / Tabs</strong>
+              <p class="settings-desc" style="margin:2px 0 0">Each month can point to its own Google Sheet URL or tab name when the calendar changes monthly.</p>
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm" id="addMonthMappingBtn">+ Add Month</button>
+          </div>
+          <div id="monthlyCalendarMappings" class="month-map-list"></div>
+        </div>
+
+        <div class="sync-toggles">
+          <label class="check-row"><input type="checkbox" id="syncAutoWriteCheck" checked><span>Auto-write to <strong>JA — Junior Editor</strong> (cols A:N) whenever I mark Shot, Edited, or add a note</span></label>
+          <label class="check-row"><input type="checkbox" id="syncUpdateCalendarCheck"><span>Also update Shoot/Edit dates inside the TikTok Calendar tab (optional)</span></label>
+        </div>
+
+        <div class="sync-action-row">
+          <button type="button" class="btn btn-secondary btn-sm" id="syncPullCalendarBtn">↓ Pull Calendar from Sheet</button>
+          <button type="button" class="btn btn-primary btn-sm" id="syncPushQueueBtn">↑ Sync Queued Reports Now</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="syncClearQueueBtn">Clear Queue</button>
+        </div>
+
+        <div class="apps-script-box">
+          <div class="apps-script-header">
+            <div>
+              <strong style="font-size:12.5px">30-second Google Sheets Setup (Free, no API keys)</strong>
+              <p class="settings-desc" style="margin:2px 0 0">In your Google Sheet: <strong>Extensions → Apps Script</strong> → paste this code → <strong>Deploy → New deployment → Web app</strong> (Execute as: <em>Me</em>, Who has access: <em>Anyone</em>) → paste the URL above.</p>
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm" id="copyAppsScriptBtn">Copy Script</button>
+          </div>
+          <pre id="appsScriptCode" class="code-snippet"></pre>
+        </div>
+
+        <div id="syncQueueListWrap" class="hidden">
+          <div class="preview-header-row">
+            <strong>Pending / Recent Sync Events</strong>
+            <span class="muted-meta" id="syncLastText">Never synced</span>
+          </div>
+          <div class="mini-table-wrap">
+            <table class="mini-table" id="syncQueueTable"></table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== ADD / EDIT SCRIPT MODAL ==================== -->
+  <div id="scriptModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="scriptModalTitle">
+    <div class="modal-card modal-wide">
+      <div class="modal-header">
+        <h2 id="scriptModalTitle" class="modal-title">New Script</h2>
+        <button type="button" class="icon-btn" data-close-modal="scriptModal" aria-label="Close">
+          <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 5l10 10M15 5L5 15"/></svg>
+        </button>
+      </div>
+      <form id="scriptForm" class="modal-body">
+        <input type="hidden" id="scriptInternalId">
+        <div class="form-grid-3">
+          <div>
+            <label class="field-label" for="scriptCode">Script ID *</label>
+            <input type="text" id="scriptCode" class="field-input mono" placeholder="DEC-011" required>
+            <div id="scriptAliasHint" class="field-sub-hint hidden"></div>
+          </div>
+          <div>
+            <label class="field-label" for="scriptMonth">Calendar Month</label>
+            <input type="month" id="scriptMonth" class="field-input" required>
+          </div>
+          <div>
+            <label class="field-label" for="scriptStatus">Status</label>
+            <select id="scriptStatus" class="field-input">
+              <option value="idea">Idea</option>
+              <option value="scripted">Script Ready (To Shoot)</option>
+              <option value="shot">Shot (Waiting Edit)</option>
+              <option value="editing">Editing</option>
+              <option value="edited">Edited</option>
+              <option value="ready">Ready to Post</option>
+              <option value="published">Published / Delivered</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="scriptRenameNotice" class="rename-notice hidden">
+          <span>Changing Script ID will auto-update linked daily logs and keep the old ID searchable in history.</span>
+          <button type="button" class="btn btn-secondary btn-xs" id="suggestMonthIdBtn">Suggest ID for Month</button>
+        </div>
+
+        <div class="form-row">
+          <label class="field-label" for="scriptTitle">Title / Hook *</label>
+          <input type="text" id="scriptTitle" class="field-input" placeholder="e.g., 5 Quick Lighting Tips for Small Rooms" required>
+        </div>
+
+        <div class="form-grid-3">
+          <div>
+            <label class="field-label" for="scriptSender">Sent By</label>
+            <select id="scriptSender" class="field-input"></select>
+          </div>
+          <div>
+            <label class="field-label" for="scriptPlatform">Platform / Format</label>
+            <select id="scriptPlatform" class="field-input">
+              <option value="Reel">Reel</option>
+              <option value="TikTok">TikTok</option>
+              <option value="YouTube Short">YouTube Short</option>
+              <option value="YouTube">YouTube</option>
+              <option value="Ad">Ad</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+          <div>
+            <label class="field-label" for="scriptReceived">Received Date</label>
+            <input type="date" id="scriptReceived" class="field-input">
+          </div>
+        </div>
+
+        <div class="form-grid-4">
+          <div>
+            <label class="field-label" for="scriptShootDate">Shoot Date</label>
+            <input type="date" id="scriptShootDate" class="field-input">
+          </div>
+          <div>
+            <label class="field-label" for="scriptShootTime">Shoot Time</label>
+            <input type="time" id="scriptShootTime" class="field-input">
+          </div>
+          <div>
+            <label class="field-label" for="scriptEditDate">Edit Date</label>
+            <input type="date" id="scriptEditDate" class="field-input">
+          </div>
+          <div>
+            <label class="field-label" for="scriptEditTime">Edit Time</label>
+            <input type="time" id="scriptEditTime" class="field-input">
+          </div>
+        </div>
+
+        <div class="form-grid-2">
+          <div>
+            <label class="field-label" for="scriptDeliveredDate">Delivered / Posted Date</label>
+            <input type="date" id="scriptDeliveredDate" class="field-input">
+          </div>
+          <div>
+            <label class="field-label" for="scriptLink">Google Sheet / Footage / Draft Link</label>
+            <input type="url" id="scriptLink" class="field-input" placeholder="https://docs.google.com/spreadsheets/...">
+          </div>
+        </div>
+
+        <div class="form-row">
+          <label class="field-label" for="scriptText">Script Content <span class="label-hint">(use [HOOK], [B-ROLL], [CTA] cues for highlighting)</span></label>
+          <textarea id="scriptText" class="field-textarea mono-area" rows="7" placeholder="[HOOK]&#10;Opening line...&#10;&#10;[SCENE 1]&#10;Main talking points..."></textarea>
+        </div>
+
+        <div class="form-row">
+          <label class="field-label" for="scriptNotes">Shoot / Editor Notes</label>
+          <textarea id="scriptNotes" class="field-textarea" rows="2" placeholder="Location, lighting, music, LUT, revision feedback…"></textarea>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-danger-ghost hidden" id="scriptDeleteBtn">Delete Script</button>
+          <div class="btn-group" style="margin-left:auto">
+            <button type="button" class="btn btn-secondary" data-close-modal="scriptModal">Cancel</button>
+            <button type="submit" class="btn btn-primary">Save Script</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== IMPORT FROM GOOGLE SHEETS MODAL ==================== -->
+  <div id="importSheetModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="importSheetTitle">
+    <div class="modal-card modal-wide">
+      <div class="modal-header">
+        <h2 id="importSheetTitle" class="modal-title">Import Monthly Calendar (Google Sheets)</h2>
+        <button type="button" class="icon-btn" data-close-modal="importSheetModal" aria-label="Close">
+          <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 5l10 10M15 5L5 15"/></svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="segmented-control full" role="tablist" aria-label="Import source">
+          <button type="button" class="seg-btn active" data-import-tab="paste">Paste Rows</button>
+          <button type="button" class="seg-btn" data-import-tab="csv">Upload CSV</button>
+          <button type="button" class="seg-btn" data-import-tab="link">Published CSV URL</button>
+        </div>
+
+        <div id="importTabPaste" class="import-pane">
+          <p class="settings-desc">Select rows (with headers) in your Google Sheet, press <kbd>⌘C</kbd>, and paste here. Auto-matches <code>ID</code>, <code>Title</code>, <code>Script</code>, <code>Sent By</code>, <code>Platform</code>, <code>Shoot Date</code>, <code>Edit Date</code>, <code>Status</code>, <code>Notes</code>, <code>Link</code>.</p>
+          <textarea id="pasteSheetInput" class="field-textarea mono-area" rows="6" placeholder="ID&#9;Title&#9;Sent By&#9;Platform&#9;Script&#10;JAN-001&#9;New Year Tips&#9;Content Writer&#9;Reel&#9;[HOOK] Start fresh..."></textarea>
+        </div>
+
+        <div id="importTabCsv" class="import-pane hidden">
+          <p class="settings-desc">In Google Sheets: <strong>File → Download → Comma-separated values (.csv)</strong>, then select it below.</p>
+          <label class="dropzone-label">
+            <input type="file" id="importCsvFileInput" accept=".csv,text/csv,.tsv">
+            <span>Click to select a CSV file from your computer</span>
+          </label>
+        </div>
+
+        <div id="importTabLink" class="import-pane hidden">
+          <div class="form-row">
+            <label class="field-label" for="publishedCsvUrlInput">Published CSV URL (File → Share → Publish to web → CSV)</label>
+            <div class="input-with-btn">
+              <input type="url" id="publishedCsvUrlInput" class="field-input" placeholder="https://docs.google.com/spreadsheets/d/e/.../pub?output=csv">
+              <button type="button" class="btn btn-secondary btn-sm" id="fetchPublishedCsvBtn">Fetch CSV</button>
+            </div>
+            <p class="settings-desc" style="margin-top:6px">If your sheet is private, use the <strong>Paste Rows</strong> tab or connect the <strong>Google Sheets Auto-Sync</strong> Apps Script instead.</p>
+          </div>
+        </div>
+
+        <div class="import-options-row">
+          <label class="field-inline">
+            <span>Default Month</span>
+            <input type="month" id="importDefaultMonth" class="field-input narrow-month">
+          </label>
+          <label class="check-row">
+            <input type="checkbox" id="importKeepLocalDates" checked>
+            <span>Keep existing Shoot/Edit dates on matching IDs</span>
+          </label>
+        </div>
+
+        <div id="importSheetPreviewWrap" class="hidden">
+          <div class="preview-header-row">
+            <strong id="importSheetPreviewTitle">0 scripts detected</strong>
+            <span class="muted-meta">Matching IDs update in place</span>
+          </div>
+          <div class="mini-table-wrap">
+            <table class="mini-table" id="importSheetPreviewTable"></table>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary btn-sm" id="downloadTemplateCsvBtn">Download Sample CSV</button>
+          <div class="btn-group">
+            <button type="button" class="btn btn-secondary" data-close-modal="importSheetModal">Close</button>
+            <button type="button" class="btn btn-primary" id="confirmSheetImportBtn" disabled>Import Scripts</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== EDIT DAILY WORK ENTRY MODAL ==================== -->
+  <div id="editModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="editModalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="editModalTitle" class="modal-title">Edit Work Log Entry</h2>
+        <button type="button" class="icon-btn" data-close-modal="editModal" aria-label="Close">
+          <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 5l10 10M15 5L5 15"/></svg>
+        </button>
+      </div>
+      <form id="editForm" class="modal-body">
+        <input type="hidden" id="editId">
+        <div class="form-row">
+          <label class="field-label" for="editTitle">Work done</label>
+          <input type="text" id="editTitle" class="field-input" required>
+        </div>
+        <div class="form-grid-3">
+          <div>
+            <label class="field-label" for="editType">Type</label>
+            <select id="editType" class="field-input">
+              <optgroup label="Content Work">
+                <option value="edit">Edit</option>
+                <option value="shoot">Shoot</option>
+                <option value="revision">Revision</option>
+              </optgroup>
+              <optgroup label="Non-Content Work">
+                <option value="event">Event / Coverage</option>
+                <option value="meeting">Meeting</option>
+                <option value="gear">Gear / Studio</option>
+                <option value="admin">Admin / Backup</option>
+                <option value="general">Other Task</option>
+              </optgroup>
+            </select>
+          </div>
+          <div>
+            <label class="field-label" for="editScriptId">Script ID</label>
+            <select id="editScriptId" class="field-input"></select>
+          </div>
+          <div>
+            <label class="field-label" for="editStatus">Status</label>
+            <select id="editStatus" class="field-input">
+              <option value="done">Completed</option>
+              <option value="in_progress">In Progress</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-grid-3">
+          <div>
+            <label class="field-label" for="editDate">Date</label>
+            <input type="date" id="editDate" class="field-input" required>
+          </div>
+          <div>
+            <label class="field-label" for="editTime">Time</label>
+            <input type="time" id="editTime" class="field-input">
+          </div>
+          <div>
+            <label class="field-label" for="editDuration">Duration (min)</label>
+            <input type="number" id="editDuration" class="field-input" min="0" max="1440" step="5">
+          </div>
+        </div>
+        <div class="form-row">
+          <label class="field-label" for="editLink">Reference link</label>
+          <input type="url" id="editLink" class="field-input" placeholder="https://...">
+        </div>
+        <div class="form-row">
+          <label class="field-label" for="editNotes">Notes</label>
+          <textarea id="editNotes" class="field-textarea" rows="3"></textarea>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-danger-ghost" id="editDeleteBtn">Delete</button>
+          <div class="btn-group">
+            <button type="button" class="btn btn-secondary" data-close-modal="editModal">Cancel</button>
+            <button type="submit" class="btn btn-primary">Save Changes</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== SETTINGS & DATA MODAL ==================== -->
+  <div id="settingsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
+    <div class="modal-card modal-wide">
+      <div class="modal-header">
+        <h2 id="settingsModalTitle" class="modal-title">Settings &amp; Data</h2>
+        <button type="button" class="icon-btn" data-close-modal="settingsModal" aria-label="Close">
+          <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 5l10 10M15 5L5 15"/></svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="settings-section">
+          <h3 class="settings-heading">Daily Goal</h3>
+          <div class="goal-row">
+            <label class="field-label" for="dailyGoalInput">Target shoots / edits / tasks per day</label>
+            <input type="number" id="dailyGoalInput" class="field-input narrow" min="1" max="50" value="3">
+          </div>
+        </div>
+
+        <div class="settings-section">
+          <h3 class="settings-heading">Script Senders (Team)</h3>
+          <p class="settings-desc">People or roles who send scripts for shoots &amp; edits.</p>
+          <div id="settingsSenderList" class="settings-tag-list"></div>
+          <form id="addSenderForm" class="add-tag-form">
+            <input type="text" id="newSenderName" class="field-input" placeholder="Add sender name or role…" maxlength="40" required>
+            <button type="submit" class="btn btn-secondary btn-sm">Add Sender</button>
+          </form>
+        </div>
+
+        <div class="settings-section">
+          <h3 class="settings-heading">Backup &amp; Portability</h3>
+          <p class="settings-desc">Data is stored privately in your browser. Export backups or CSV anytime, or connect Google Sheets Auto-Sync for automatic report writing.</p>
+          <div class="data-actions-grid">
+            <button type="button" class="btn btn-secondary" id="exportJsonBtn">Export Full JSON Backup</button>
+            <button type="button" class="btn btn-secondary" id="exportCalendarCsvBtn">Export Content CSV</button>
+            <label class="btn btn-secondary file-label">
+              Import JSON Backup
+              <input type="file" id="importJsonInput" accept=".json,application/json">
+            </label>
+            <button type="button" class="btn btn-secondary" id="loadSampleDataBtn">Reload Dec &amp; Jan Sheets</button>
+          </div>
+          <div id="importOptions" class="inline-confirm hidden">
+            <span id="importSummaryText">Ready to import.</span>
+            <div class="btn-group">
+              <button type="button" class="btn btn-primary btn-sm" id="importMergeBtn">Merge</button>
+              <button type="button" class="btn btn-danger btn-sm" id="importReplaceBtn">Replace All</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="importCancelBtn">Cancel</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="settings-section danger-zone">
+          <div class="danger-row">
+            <div>
+              <h3 class="settings-heading">Clear all data</h3>
+              <p class="settings-desc">Removes all scripts, shoot/edit dates, logs, and notes from this browser.</p>
+            </div>
+            <button type="button" class="btn btn-danger-ghost" id="clearAllBtn">Clear Data</button>
+          </div>
+          <div id="clearConfirmBar" class="inline-confirm danger hidden">
+            <span>This cannot be undone unless you have a JSON backup.</span>
+            <div class="btn-group">
+              <button type="button" class="btn btn-danger btn-sm" id="confirmClearAllBtn">Yes, clear everything</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="cancelClearAllBtn">Cancel</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== GUIDE & SHORTCUTS MODAL ==================== -->
+  <div id="shortcutsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="shortcutsModalTitle">
+    <div class="modal-card modal-wide">
+      <div class="modal-header">
+        <h2 id="shortcutsModalTitle" class="modal-title">How to Use Daylog Studio</h2>
+        <button type="button" class="icon-btn" data-close-modal="shortcutsModal" aria-label="Close">
+          <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 5l10 10M15 5L5 15"/></svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="segmented-control full" role="tablist" aria-label="Guide sections">
+          <button type="button" class="seg-btn active" data-guide-tab="quickstart">Quick Start</button>
+          <button type="button" class="seg-btn" data-guide-tab="sheets">Google Sheets Setup</button>
+          <button type="button" class="seg-btn" data-guide-tab="shortcuts">Shortcuts</button>
+        </div>
+
+        <!-- Guide Tab 1: Quick Start -->
+        <div id="guideTabQuickstart" class="guide-pane">
+          <ol class="guide-steps">
+            <li>
+              <div class="guide-step-num red">1</div>
+              <div>
+                <strong>Quick Automation (just type the ID!)</strong>
+                <p>Type naturally in the lightning bar at the top: <code>shot 072</code>, <code>edited 069 1h</code>, <code>editing 070</code>, <code>shot 072, 080 yesterday</code>, or <code>meeting team sync 30m</code>. Press <strong>Enter</strong> and Daylog Studio automatically matches the full <code>SNL-...</code> ID, adds it to <strong>My Work</strong>, stamps the date/time, logs it to <strong>Daily Log</strong>, and queues your <strong>Editor Report</strong> row.</p>
+              </div>
+            </li>
+            <li>
+              <div class="guide-step-num purple">2</div>
+              <div>
+                <strong>My Work vs. All Calendar</strong>
+                <p>Because you're not the only editor or videographer, <strong>My Work</strong> stays clean by showing <em>only</em> the IDs you shot, edited, or claimed. Switch to <strong>All Calendar</strong> anytime to browse or search all 101 team scripts, read scripts before shooting, or claim one.</p>
+              </div>
+            </li>
+            <li>
+              <div class="guide-step-num blue">3</div>
+              <div>
+                <strong>Read scripts by ID (Teleprompter or Google Doc)</strong>
+                <p>Click any <strong>Content ID</strong> or type <code>open 072</code>. Switch between instant offline <strong>Teleprompter</strong> auto-scroll (<kbd>Space</kbd>, <strong>A− / A+</strong>) and the live embedded <strong>Google Doc</strong> preview, or click <strong>Open Doc ↗</strong>.</p>
+              </div>
+            </li>
+            <li>
+              <div class="guide-step-num purple">4</div>
+              <div>
+                <strong>Handle ID changes, non-content work &amp; new months</strong>
+                <p>Non-content work (events, meetings, gear prep) logs right from the command bar or <strong>Daily Log</strong> with a <strong>NON-CONTENT</strong> tag. Renaming a Script ID keeps <code>was OLD-ID</code> searchable and updates linked logs automatically. Click <strong>+ Month</strong> when a new monthly calendar begins.</p>
+              </div>
+            </li>
+            <li>
+              <div class="guide-step-num blue">5</div>
+              <div>
+                <strong>Reports &amp; Google Sheets Auto-Write</strong>
+                <p>Connect your Apps Script URL inside <strong>Sheets</strong> so every command automatically appends to the <strong>Editor Report</strong> tab in your Google Sheet — without touching existing team dashboard formulas.</p>
+              </div>
+            </li>
+          </ol>
+        </div>
+
+        <!-- Guide Tab 2: Google Sheets -->
+        <div id="guideTabSheets" class="guide-pane hidden">
+          <div class="guide-card">
+            <h3 class="settings-heading">Fastest way: Import Monthly Calendar (No setup)</h3>
+            <p class="settings-desc" style="margin-bottom:6px">Click <strong>Import Sheet</strong> on the Content view, then copy rows (with headers) straight from Google Sheets and press <kbd>⌘V</kbd> in <strong>Paste Rows</strong> — or download/upload a <code>.csv</code>. Matching Script IDs update in place without overwriting your recorded Shoot/Edit dates.</p>
+            <p class="settings-desc" style="margin-bottom:0"><strong>Recognized headers:</strong> <code>Script ID</code>, <code>Title</code>, <code>Script</code>, <code>Sent By</code>, <code>Platform</code>, <code>Status</code>, <code>Shoot Date</code>, <code>Edit Date</code>, <code>Notes</code>, <code>Link</code></p>
+          </div>
+
+          <div class="guide-card">
+            <h3 class="settings-heading">Auto-write reports directly into Google Sheets (Free)</h3>
+            <ol class="guide-compact-list">
+              <li>Click the <strong>Sheets</strong> button in the top bar and click <strong>Copy Script</strong>.</li>
+              <li>Open your Google Sheet → <strong>Extensions → Apps Script</strong> → replace existing code and paste.</li>
+              <li>Click <strong>Deploy → New deployment → Web app</strong> (Execute as: <em>Me</em> · Who has access: <em>Anyone</em>).</li>
+              <li>Copy the <code>.../exec</code> URL and paste it into <strong>Apps Script Web App URL</strong> in the <strong>Sheets</strong> modal, then click <strong>Save</strong>.</li>
+              <li>Under <strong>Monthly Content Calendar Sheets / Tabs</strong>, add each month's tab name (e.g., <code>December 2026</code>, <code>January 2027</code>) and Sheet URL. Every Shot, Edit, ID change, and Daily Wrap-up note will now auto-write to your <code>Work Report</code> tab.</li>
+            </ol>
+            <div style="margin-top:10px">
+              <button type="button" class="btn btn-primary btn-sm" id="guideOpenSyncBtn">Open Sheets Auto-Sync →</button>
+            </div>
+          </div>
+
+          <p class="settings-desc" style="margin:0"><strong>Offline tip:</strong> If you aren't connected yet, events safely wait in the local queue (<code>Sheets · N</code>) until you connect and press <strong>Sync Queued Reports Now</strong>.</p>
+        </div>
+
+        <!-- Guide Tab 3: Shortcuts -->
+        <div id="guideTabShortcuts" class="guide-pane hidden">
+          <div class="shortcut-list">
+            <div class="shortcut-item"><span>Focus Quick Automation bar (<code>shot 072</code>)</span><kbd>⌘K</kbd></div>
+            <div class="shortcut-item"><span>New script (or quick-add log)</span><kbd>N</kbd></div>
+            <div class="shortcut-item"><span>Focus search</span><kbd>/</kbd></div>
+            <div class="shortcut-item"><span>Start / pause REC timer</span><kbd>S</kbd></div>
+            <div class="shortcut-item"><span>Prev / next day (or script in Reader)</span><span><kbd>←</kbd> <kbd>→</kbd></span></div>
+            <div class="shortcut-item"><span>Play / pause Teleprompter in Reader</span><kbd>Space</kbd></div>
+            <div class="shortcut-item"><span>Jump to Today (Daily Log)</span><kbd>T</kbd></div>
+            <div class="shortcut-item"><span>Switch tabs</span><span><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd></span></div>
+            <div class="shortcut-item"><span>Open this Guide</span><kbd>?</kbd></div>
+            <div class="shortcut-item"><span>Close modal</span><kbd>Esc</kbd></div>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <span class="muted-meta">Tip: press <kbd>?</kbd> anytime to reopen this guide.</span>
+          <button type="button" class="btn btn-secondary btn-sm" data-close-modal="shortcutsModal">Done</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Floating Tooltip -->
+  <div id="chartTooltip" class="chart-tooltip hidden" role="tooltip"></div>
+
+  <!-- Toast Container -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite">
+    <span id="toastMessage"></span>
+    <button type="button" id="toastActionBtn" class="toast-action hidden"></button>
+  </div>
+  <script defer src="app.js"></script>
+</body>
+</html>
