@@ -6,6 +6,7 @@
   'use strict';
 
   const STORAGE_KEY = 'daylog_studio_v3';
+  const UI_STORAGE_KEY = 'daylog_studio_ui_v1';
 
   const DEFAULT_SENDERS = ['DM Exec Manager', 'Content Writer', 'Unassigned'];
 
@@ -758,6 +759,25 @@ function jsonOut(obj) {
     } catch {}
   }
 
+  function saveUiPrefs() {
+    try {
+      localStorage.setItem(UI_STORAGE_KEY, JSON.stringify({
+        view: ui.view,
+        contentMonth: ui.contentMonth,
+        contentScope: ui.contentScope,
+        contentLayout: ui.contentLayout
+      }));
+    } catch {}
+  }
+
+  function loadUiPrefs() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(UI_STORAGE_KEY) || 'null');
+      if (raw && typeof raw === 'object') return raw;
+    } catch {}
+    return (state.settings && state.settings.lastUi) || {};
+  }
+
   function syncUiIntoState() {
     if (!state || !state.settings) return;
     state.settings.lastUi = {
@@ -766,6 +786,7 @@ function jsonOut(obj) {
       contentScope: ui.contentScope,
       contentLayout: ui.contentLayout
     };
+    saveUiPrefs();
   }
 
   function loadState() {
@@ -808,7 +829,7 @@ function jsonOut(obj) {
   }
 
   let state = loadState();
-  const savedUi = (state.settings && state.settings.lastUi) || {};
+  const savedUi = loadUiPrefs();
 
   const ui = {
     view: ['content', 'daily', 'files', 'insights', 'reports'].includes(savedUi.view) ? savedUi.view : 'content',
@@ -1517,7 +1538,7 @@ function jsonOut(obj) {
     setTimeout(() => document.documentElement.classList.remove('theme-animating'), 300);
   }
 
-  function switchView(viewName) {
+  function switchView(viewName, persist = true) {
     if (!['content', 'daily', 'files', 'insights', 'reports'].includes(viewName)) return;
     const changed = ui.view !== viewName;
     ui.view = viewName;
@@ -1535,7 +1556,7 @@ function jsonOut(obj) {
     if (viewName === 'files') renderFilesView();
     if (viewName === 'insights') renderInsightsView();
     if (viewName === 'reports') renderReportsView();
-    saveState();
+    if (persist) saveUiPrefs();
     if (changed) window.scrollTo(0, 0);
   }
 
@@ -2174,13 +2195,13 @@ function jsonOut(obj) {
         btn.addEventListener('click', () => {
           ui.contentMonth = btn.dataset.jumpMonth;
           $('contentMonthFilter').value = ui.contentMonth;
-          saveState();
+          saveUiPrefs();
           updateSyncUI();
           renderContentView();
         });
       });
-      $('emptyBrowseAllBtn')?.addEventListener('click', () => { ui.contentScope = 'all'; saveState(); renderContentView(); });
-      $('emptySwitchAllBtn')?.addEventListener('click', () => { ui.contentScope = 'all'; saveState(); renderContentView(); });
+      $('emptyBrowseAllBtn')?.addEventListener('click', () => { ui.contentScope = 'all'; saveUiPrefs(); renderContentView(); });
+      $('emptySwitchAllBtn')?.addEventListener('click', () => { ui.contentScope = 'all'; saveUiPrefs(); renderContentView(); });
       $('emptyImportSheetBtn')?.addEventListener('click', () => { renderSyncModal(); openModal('syncModal'); });
       $('emptyLoadSampleBtn')?.addEventListener('click', reloadSampleData);
       $('emptyClearContentBtn')?.addEventListener('click', clearContentFilters);
@@ -3737,31 +3758,66 @@ function jsonOut(obj) {
     `).join('');
   }
 
-  function reloadSampleData() {
+  async function reloadSampleData() {
     const sample = createSampleData();
-    state.scripts = sample.scripts;
-    state.entries = sample.entries;
-    state.notes = sample.notes;
-    state.settings.isSample = Boolean(sample.isSample);
-    if (sample.calendarUrl) {
-      state.sheets.calendarUrl = sample.calendarUrl;
-      state.sheets.reportUrl = sample.reportUrl || sample.calendarUrl;
-      state.sheets.reportTab = 'JA — Junior Editor';
-      state.sheets.monthlyCalendars = {
-        [sample.month || '2026-12']: {
-          tabName: sample.calendarTab || 'TikTok Calendar',
-          sheetUrl: sample.calendarUrl
+    if (sample.scripts && sample.scripts.length > 0) {
+      // Local seed environment only (never wipes existing work on live web!)
+      upsertScripts(sample.scripts, true);
+      if (sample.calendarUrl) {
+        state.sheets.calendarUrl = sample.calendarUrl;
+        state.sheets.reportUrl = sample.reportUrl || sample.calendarUrl;
+        state.sheets.reportTab = 'JA — Junior Editor';
+        if (!state.sheets.monthlyCalendars[sample.month || '2026-12']) {
+          state.sheets.monthlyCalendars[sample.month || '2026-12'] = {
+            tabName: sample.calendarTab || 'TikTok Calendar',
+            sheetUrl: sample.calendarUrl
+          };
         }
-      };
+      }
+      mergeMonthSeed(state, window.DAYLOG_SEED_JAN_2027);
+      saveState();
+      updateSyncUI();
+      closeModal('settingsModal');
+      switchView(ui.view, false);
+      showToast(`Refreshed ${state.scripts.length} scripts (kept your logs & tags)`);
+      return;
     }
-    if (sample.senders) state.settings.senders = [...sample.senders];
-    mergeMonthSeed(state, window.DAYLOG_SEED_JAN_2027);
-    ui.contentMonth = sample.month;
-    saveState();
+
+    // Live web version: re-read from all linked Google Sheet URLs without ever clearing local work!
+    const monthEntries = Object.entries(state.sheets.monthlyCalendars || {}).filter(([, cfg]) => cfg && cfg.sheetUrl);
+    if (monthEntries.length === 0) {
+      closeModal('settingsModal');
+      renderSyncModal();
+      openModal('syncModal');
+      showToast('Paste your Google Sheet URLs inside Sheets first, then click ↓ Read IDs.');
+      return;
+    }
+
+    ui.isSyncing = true;
     updateSyncUI();
-    closeModal('settingsModal');
-    switchView(ui.view);
-    showToast(`Reloaded ${state.scripts.length} scripts (Dec 2026 & Jan 2027)`);
+    let totalAdded = 0, totalUpdated = 0, failed = 0;
+    try {
+      for (const [mk, cfg] of monthEntries) {
+        try {
+          const rows = await readScriptsFromGoogleSheetUrl(cfg.sheetUrl, cfg.tabName || 'TikTok Calendar', mk);
+          const { added, updated } = upsertScripts(rows, true);
+          totalAdded += added;
+          totalUpdated += updated;
+        } catch {
+          failed++;
+        }
+      }
+      saveState();
+      populateDynamicSelects();
+      closeModal('settingsModal');
+      switchView(ui.view, false);
+      showToast(failed > 0
+        ? `Refreshed sheets: ${totalAdded} added, ${totalUpdated} updated (${failed} failed)`
+        : `✓ Reloaded sheets: ${totalAdded} added, ${totalUpdated} updated (all logs & tags kept)`);
+    } finally {
+      ui.isSyncing = false;
+      updateSyncUI();
+    }
   }
 
   /* ==================== UTILITIES ==================== */
@@ -3948,7 +4004,7 @@ function jsonOut(obj) {
     document.querySelectorAll('[data-content-scope]').forEach(btn => {
       btn.addEventListener('click', () => {
         ui.contentScope = btn.dataset.contentScope;
-        saveState();
+        saveUiPrefs();
         renderContentView();
       });
     });
@@ -3961,7 +4017,7 @@ function jsonOut(obj) {
       if (!tab) return;
       ui.contentMonth = tab.dataset.monthTab;
       $('contentMonthFilter').value = ui.contentMonth;
-      saveState();
+      saveUiPrefs();
       updateSyncUI();
       renderContentView();
     });
@@ -3977,7 +4033,7 @@ function jsonOut(obj) {
       btn.addEventListener('click', () => {
         ui.contentLayout = btn.dataset.layout;
         document.querySelectorAll('[data-layout]').forEach(b => b.classList.toggle('active', b === btn));
-        saveState();
+        saveUiPrefs();
         renderContentView();
       });
     });
@@ -4524,55 +4580,53 @@ function jsonOut(obj) {
 
     window.addEventListener('storage', e => {
       if (e.key === STORAGE_KEY) {
-        state = loadState(); applyTheme(); updateSyncUI(); ensureTimerTicker(); updateTimerUI(); switchView(ui.view);
+        state = loadState(); applyTheme(); updateSyncUI(); ensureTimerTicker(); updateTimerUI(); switchView(ui.view, false);
       }
     });
   }
 
   /* ==================== INIT ==================== */
   async function recoverFromIndexedDbIfNeeded() {
-    const localHasData = state.scripts.length > 0 || state.entries.length > 0 || state.driveFiles.length > 0 || state.syncQueue.length > 0;
     const idbData = await idbLoadState();
+    const localScripts = state.scripts.length;
+    const localEntries = state.entries.length;
+    const localFiles = state.driveFiles.length;
+    const localQueue = state.syncQueue.length;
+    const localRich = localScripts > 0 || localEntries > 0 || localFiles > 0;
+
     if (!idbData) {
-      if (localHasData) idbSaveState(state);
+      if (localRich || localQueue > 0) idbSaveState(state);
       return;
     }
-    const idbHasMore = !localHasData && (
-      (Array.isArray(idbData.scripts) && idbData.scripts.length > 0) ||
-      (Array.isArray(idbData.entries) && idbData.entries.length > 0) ||
-      (Array.isArray(idbData.driveFiles) && idbData.driveFiles.length > 0) ||
-      (Array.isArray(idbData.syncQueue) && idbData.syncQueue.length > 0)
-    );
-    if (idbHasMore) {
-      state = normalizeState(idbData);
-      if (state.settings.lastUi) {
-        const lu = state.settings.lastUi;
-        if (['content', 'daily', 'files', 'insights', 'reports'].includes(lu.view)) ui.view = lu.view;
-        if (lu.contentMonth === 'all' || /^\d{4}-\d{2}$/.test(lu.contentMonth || '')) ui.contentMonth = lu.contentMonth;
-        if (lu.contentScope === 'all' || lu.contentScope === 'mine') ui.contentScope = lu.contentScope;
-        if (lu.contentLayout === 'cards' || lu.contentLayout === 'table') ui.contentLayout = lu.contentLayout;
-      }
+
+    const idbScripts = Array.isArray(idbData.scripts) ? idbData.scripts.length : 0;
+    const idbEntries = Array.isArray(idbData.entries) ? idbData.entries.length : 0;
+    const idbFiles = Array.isArray(idbData.driveFiles) ? idbData.driveFiles.length : 0;
+    const shouldRestore = (localScripts === 0 && idbScripts > 0) ||
+      (localEntries === 0 && idbEntries > 0) ||
+      (localFiles === 0 && idbFiles > 0);
+
+    if (shouldRestore) {
+      const restored = normalizeState(idbData);
+      if (localScripts === 0 && restored.scripts.length > 0) state.scripts = restored.scripts;
+      if (localEntries === 0 && restored.entries.length > 0) state.entries = restored.entries;
+      if (localFiles === 0 && restored.driveFiles.length > 0) state.driveFiles = restored.driveFiles;
+      if (state.syncQueue.length === 0 && restored.syncQueue.length > 0) state.syncQueue = restored.syncQueue;
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch {}
       applyTheme();
       updateSyncUI();
-      document.querySelectorAll('.nav-tab').forEach(btn => {
-        const active = btn.dataset.view === ui.view;
-        btn.classList.toggle('active', active);
-        btn.setAttribute('aria-selected', String(active));
-      });
-      ['viewContent', 'viewDaily', 'viewFiles', 'viewInsights', 'viewReports'].forEach(id => {
-        $(id).classList.toggle('active', id === `view${ui.view[0].toUpperCase()}${ui.view.slice(1)}`);
-      });
       if (ui.view === 'content') renderContentView();
       if (ui.view === 'daily') renderDailyView();
       if (ui.view === 'files') renderFilesView();
       if (ui.view === 'insights') renderInsightsView();
       if (ui.view === 'reports') renderReportsView();
       requestAnimationFrame(positionNavIndicator);
-      showToast('Restored saved data from browser backup ✓');
-    } else if (localHasData) {
-      idbSaveState(state);
+      showToast('Restored saved scripts & logs from browser backup ✓');
+      return;
     }
+
+    // Only overwrite IDB backup when local actually has data (never clobber a good backup with empty arrays!)
+    if (localRich) idbSaveState(state);
   }
 
   function init() {
