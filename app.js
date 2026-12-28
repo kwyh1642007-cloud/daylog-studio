@@ -490,6 +490,14 @@ function jsonOut(obj) {
       base.settings.profileName = typeof raw.settings.profileName === 'string' && raw.settings.profileName.trim() ? raw.settings.profileName.trim() : 'Junior Editor';
       base.settings.browserSignedIn = Boolean(raw.settings.browserSignedIn);
       base.settings.deviceBannerDismissed = Boolean(raw.settings.deviceBannerDismissed);
+      if (raw.settings.lastUi && typeof raw.settings.lastUi === 'object') {
+        base.settings.lastUi = {
+          view: raw.settings.lastUi.view,
+          contentMonth: raw.settings.lastUi.contentMonth,
+          contentScope: raw.settings.lastUi.contentScope,
+          contentLayout: raw.settings.lastUi.contentLayout
+        };
+      }
       if (Array.isArray(raw.settings.senders) && raw.settings.senders.length > 0) {
         base.settings.senders = raw.settings.senders.map(s => String(s).trim()).filter(Boolean);
       }
@@ -498,18 +506,18 @@ function jsonOut(obj) {
 
     if (raw.sheets && typeof raw.sheets === 'object') {
       base.sheets.webhookUrl = typeof raw.sheets.webhookUrl === 'string' ? raw.sheets.webhookUrl.trim() : '';
-      base.sheets.calendarUrl = typeof raw.sheets.calendarUrl === 'string' ? raw.sheets.calendarUrl.trim() : '';
-      base.sheets.reportUrl = typeof raw.sheets.reportUrl === 'string' ? raw.sheets.reportUrl.trim() : '';
+      base.sheets.calendarUrl = typeof raw.sheets.calendarUrl === 'string' ? sanitizeGoogleUrl(raw.sheets.calendarUrl) : '';
+      base.sheets.reportUrl = typeof raw.sheets.reportUrl === 'string' ? sanitizeGoogleUrl(raw.sheets.reportUrl) : '';
       const rawTab = typeof raw.sheets.reportTab === 'string' ? raw.sheets.reportTab.trim() : '';
       base.sheets.reportTab = (!rawTab || rawTab === 'Editor Report' || rawTab === 'Work Report') ? 'JA — Junior Editor' : rawTab;
-      base.sheets.publishedCsvUrl = typeof raw.sheets.publishedCsvUrl === 'string' ? raw.sheets.publishedCsvUrl.trim() : '';
+      base.sheets.publishedCsvUrl = typeof raw.sheets.publishedCsvUrl === 'string' ? sanitizeGoogleUrl(raw.sheets.publishedCsvUrl) : '';
       if (raw.sheets.monthlyCalendars && typeof raw.sheets.monthlyCalendars === 'object') {
         base.sheets.monthlyCalendars = {};
         Object.entries(raw.sheets.monthlyCalendars).forEach(([mk, cfg]) => {
           if (/^\d{4}-\d{2}$/.test(mk) && cfg && typeof cfg === 'object') {
             base.sheets.monthlyCalendars[mk] = {
               tabName: typeof cfg.tabName === 'string' ? cfg.tabName.trim() : '',
-              sheetUrl: typeof cfg.sheetUrl === 'string' ? cfg.sheetUrl.trim() : '',
+              sheetUrl: typeof cfg.sheetUrl === 'string' ? sanitizeGoogleUrl(cfg.sheetUrl) : '',
               webhookUrl: typeof cfg.webhookUrl === 'string' ? cfg.webhookUrl.trim() : ''
             };
           }
@@ -680,23 +688,105 @@ function jsonOut(obj) {
     return changed;
   }
 
+  function sanitizeGoogleUrl(url) {
+    return String(url || '').trim().replace(/^https:\/\/docs\.google\.gom\b/i, 'https://docs.google.com');
+  }
+
+  const IDB_NAME = 'daylog_studio_idb';
+  const IDB_STORE = 'kv';
+  let idbPromise = null;
+  let storageBlocked = false;
+
+  function openIdb() {
+    if (typeof indexedDB === 'undefined') return Promise.resolve(null);
+    if (idbPromise) return idbPromise;
+    idbPromise = new Promise(resolve => {
+      try {
+        const req = indexedDB.open(IDB_NAME, 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(IDB_STORE)) db.createObjectStore(IDB_STORE);
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => resolve(null);
+      } catch {
+        resolve(null);
+      }
+    });
+    return idbPromise;
+  }
+
+  function idbSaveState(snapshot) {
+    openIdb().then(db => {
+      if (!db) return;
+      try {
+        const tx = db.transaction(IDB_STORE, 'readwrite');
+        tx.objectStore(IDB_STORE).put(snapshot, STORAGE_KEY);
+      } catch {}
+    });
+  }
+
+  function idbClearState() {
+    openIdb().then(db => {
+      if (!db) return;
+      try {
+        const tx = db.transaction(IDB_STORE, 'readwrite');
+        tx.objectStore(IDB_STORE).delete(STORAGE_KEY);
+      } catch {}
+    });
+  }
+
+  function idbLoadState() {
+    return openIdb().then(db => new Promise(resolve => {
+      if (!db) { resolve(null); return; }
+      try {
+        const tx = db.transaction(IDB_STORE, 'readonly');
+        const req = tx.objectStore(IDB_STORE).get(STORAGE_KEY);
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => resolve(null);
+      } catch {
+        resolve(null);
+      }
+    }));
+  }
+
+  function requestPersistentStorage() {
+    try {
+      if (navigator.storage && typeof navigator.storage.persist === 'function') {
+        navigator.storage.persist().catch(() => {});
+      }
+    } catch {}
+  }
+
+  function syncUiIntoState() {
+    if (!state || !state.settings) return;
+    state.settings.lastUi = {
+      view: ui.view,
+      contentMonth: ui.contentMonth,
+      contentScope: ui.contentScope,
+      contentLayout: ui.contentLayout
+    };
+  }
+
   function loadState() {
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
       if (!saved) {
         const fresh = createDefaultState(true);
         mergeMonthSeed(fresh, window.DAYLOG_SEED_JAN_2027);
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(fresh));
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(fresh)); } catch { storageBlocked = true; }
         return fresh;
       }
       const norm = normalizeState(JSON.parse(saved));
       // Non-destructively link January 2027 calendar if not linked with its real Sheet URL yet
       if (window.DAYLOG_SEED_JAN_2027 && (!norm.sheets.monthlyCalendars['2027-01'] || !norm.sheets.monthlyCalendars['2027-01'].sheetUrl)) {
         mergeMonthSeed(norm, window.DAYLOG_SEED_JAN_2027);
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(norm));
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(norm)); } catch { storageBlocked = true; }
       }
       return norm;
-    } catch {
+    } catch (err) {
+      console.warn('Daylog localStorage load warning:', err);
+      storageBlocked = true;
       const fresh = createDefaultState(true);
       mergeMonthSeed(fresh, window.DAYLOG_SEED_JAN_2027);
       return fresh;
@@ -704,22 +794,31 @@ function jsonOut(obj) {
   }
 
   function saveState() {
+    syncUiIntoState();
+    const snapshot = state;
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    } catch {
-      showToast('Storage quota reached — export a JSON backup soon.');
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot));
+      storageBlocked = false;
+    } catch (err) {
+      storageBlocked = true;
+      console.warn('Daylog localStorage save warning:', err);
+      showToast('⚠ Browser storage blocked or full — backing up locally & export a JSON backup soon.');
     }
+    idbSaveState(snapshot);
   }
 
   let state = loadState();
+  const savedUi = (state.settings && state.settings.lastUi) || {};
 
   const ui = {
-    view: 'content',
+    view: ['content', 'daily', 'files', 'insights', 'reports'].includes(savedUi.view) ? savedUi.view : 'content',
     selectedDate: todayKey(),
-    contentMonth: toMonthKey(todayKey()),
-    contentScope: 'mine',
+    contentMonth: savedUi.contentMonth === 'all' || /^\d{4}-\d{2}$/.test(savedUi.contentMonth || '') ? savedUi.contentMonth : toMonthKey(todayKey()),
+    contentScope: savedUi.contentScope === 'all' || savedUi.contentScope === 'mine' ? savedUi.contentScope : 'mine',
     contentStatus: 'all',
-    contentLayout: (typeof window !== 'undefined' && window.innerWidth <= 640) ? 'cards' : 'table',
+    contentLayout: savedUi.contentLayout === 'cards' || savedUi.contentLayout === 'table'
+      ? savedUi.contentLayout
+      : ((typeof window !== 'undefined' && window.innerWidth <= 640) ? 'cards' : 'table'),
     captureStatus: 'done',
     selectedDurationChip: null,
     searchAllDays: false,
@@ -1436,6 +1535,7 @@ function jsonOut(obj) {
     if (viewName === 'files') renderFilesView();
     if (viewName === 'insights') renderInsightsView();
     if (viewName === 'reports') renderReportsView();
+    saveState();
     if (changed) window.scrollTo(0, 0);
   }
 
@@ -2029,11 +2129,21 @@ function jsonOut(obj) {
     const container = $('contentListContainer');
 
     if (list.length === 0) {
+      const otherMineMonths = ui.contentMonth !== 'all'
+        ? Array.from(new Set(state.scripts.filter(s => s.mine && s.month !== ui.contentMonth).map(s => s.month))).sort()
+        : [];
+      const otherMineBtns = otherMineMonths.map(m => {
+        const cnt = state.scripts.filter(s => s.mine && s.month === m).length;
+        return `<button type="button" class="btn btn-purple" data-jump-month="${escapeHtml(m)}">View ${escapeHtml(formatMonthTabLabel(m))} (${cnt} saved) →</button>`;
+      }).join('');
       container.innerHTML = ui.contentScope === 'mine' && monthMine.length === 0 && !hasFilters
         ? `<div class="empty-state">
-            <h3 class="empty-title">Your personal queue is clean &amp; ready</h3>
-            <p class="empty-desc">All ${monthAll.length} team IDs are quietly indexed in the background. Just type something like <code>shot 072</code> or <code>edited 069</code> in the lightning bar above — Daylog Studio handles the rest and shows only <strong>your</strong> work here.</p>
+            <h3 class="empty-title">${otherMineMonths.length ? `No My Work items in ${escapeHtml(formatMonthTabLabel(ui.contentMonth))} yet` : 'Your personal queue is clean &amp; ready'}</h3>
+            <p class="empty-desc">${otherMineMonths.length
+              ? `Your saved work is safe in ${otherMineMonths.map(m => `<strong>${escapeHtml(formatMonthTabLabel(m))}</strong>`).join(' & ')}. Click below to jump there, or browse all ${monthAll.length} IDs in this month.`
+              : `All ${monthAll.length} team IDs are quietly indexed in the background. Just type something like <code>shot 072</code> or <code>edited 069</code> in the lightning bar above — Daylog Studio handles the rest and shows only <strong>your</strong> work here.`}</p>
             <div class="btn-group" style="justify-content:center">
+              ${otherMineBtns}
               <button type="button" class="btn btn-primary" id="emptyTryCmdBtn">Try “shot 072”</button>
               <button type="button" class="btn btn-secondary" id="emptyBrowseAllBtn">Browse All Calendar (${monthAll.length})</button>
             </div>
@@ -2060,8 +2170,17 @@ function jsonOut(obj) {
         renderQuickCmdLiveUI();
         $('quickCmdInput').focus();
       });
-      $('emptyBrowseAllBtn')?.addEventListener('click', () => { ui.contentScope = 'all'; renderContentView(); });
-      $('emptySwitchAllBtn')?.addEventListener('click', () => { ui.contentScope = 'all'; renderContentView(); });
+      container.querySelectorAll('[data-jump-month]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          ui.contentMonth = btn.dataset.jumpMonth;
+          $('contentMonthFilter').value = ui.contentMonth;
+          saveState();
+          updateSyncUI();
+          renderContentView();
+        });
+      });
+      $('emptyBrowseAllBtn')?.addEventListener('click', () => { ui.contentScope = 'all'; saveState(); renderContentView(); });
+      $('emptySwitchAllBtn')?.addEventListener('click', () => { ui.contentScope = 'all'; saveState(); renderContentView(); });
       $('emptyImportSheetBtn')?.addEventListener('click', () => { renderSyncModal(); openModal('syncModal'); });
       $('emptyLoadSampleBtn')?.addEventListener('click', reloadSampleData);
       $('emptyClearContentBtn')?.addEventListener('click', clearContentFilters);
@@ -3829,6 +3948,7 @@ function jsonOut(obj) {
     document.querySelectorAll('[data-content-scope]').forEach(btn => {
       btn.addEventListener('click', () => {
         ui.contentScope = btn.dataset.contentScope;
+        saveState();
         renderContentView();
       });
     });
@@ -3841,6 +3961,7 @@ function jsonOut(obj) {
       if (!tab) return;
       ui.contentMonth = tab.dataset.monthTab;
       $('contentMonthFilter').value = ui.contentMonth;
+      saveState();
       updateSyncUI();
       renderContentView();
     });
@@ -3856,6 +3977,7 @@ function jsonOut(obj) {
       btn.addEventListener('click', () => {
         ui.contentLayout = btn.dataset.layout;
         document.querySelectorAll('[data-layout]').forEach(b => b.classList.toggle('active', b === btn));
+        saveState();
         renderContentView();
       });
     });
@@ -4246,6 +4368,7 @@ function jsonOut(obj) {
       const theme = state.settings.theme;
       state = createDefaultState(false);
       state.settings.theme = theme;
+      idbClearState();
       saveState(); updateSyncUI(); closeModal('settingsModal'); switchView('content');
       showToast('All data cleared');
     });
@@ -4407,15 +4530,79 @@ function jsonOut(obj) {
   }
 
   /* ==================== INIT ==================== */
+  async function recoverFromIndexedDbIfNeeded() {
+    const localHasData = state.scripts.length > 0 || state.entries.length > 0 || state.driveFiles.length > 0 || state.syncQueue.length > 0;
+    const idbData = await idbLoadState();
+    if (!idbData) {
+      if (localHasData) idbSaveState(state);
+      return;
+    }
+    const idbHasMore = !localHasData && (
+      (Array.isArray(idbData.scripts) && idbData.scripts.length > 0) ||
+      (Array.isArray(idbData.entries) && idbData.entries.length > 0) ||
+      (Array.isArray(idbData.driveFiles) && idbData.driveFiles.length > 0) ||
+      (Array.isArray(idbData.syncQueue) && idbData.syncQueue.length > 0)
+    );
+    if (idbHasMore) {
+      state = normalizeState(idbData);
+      if (state.settings.lastUi) {
+        const lu = state.settings.lastUi;
+        if (['content', 'daily', 'files', 'insights', 'reports'].includes(lu.view)) ui.view = lu.view;
+        if (lu.contentMonth === 'all' || /^\d{4}-\d{2}$/.test(lu.contentMonth || '')) ui.contentMonth = lu.contentMonth;
+        if (lu.contentScope === 'all' || lu.contentScope === 'mine') ui.contentScope = lu.contentScope;
+        if (lu.contentLayout === 'cards' || lu.contentLayout === 'table') ui.contentLayout = lu.contentLayout;
+      }
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch {}
+      applyTheme();
+      updateSyncUI();
+      document.querySelectorAll('.nav-tab').forEach(btn => {
+        const active = btn.dataset.view === ui.view;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-selected', String(active));
+      });
+      ['viewContent', 'viewDaily', 'viewFiles', 'viewInsights', 'viewReports'].forEach(id => {
+        $(id).classList.toggle('active', id === `view${ui.view[0].toUpperCase()}${ui.view.slice(1)}`);
+      });
+      if (ui.view === 'content') renderContentView();
+      if (ui.view === 'daily') renderDailyView();
+      if (ui.view === 'files') renderFilesView();
+      if (ui.view === 'insights') renderInsightsView();
+      if (ui.view === 'reports') renderReportsView();
+      requestAnimationFrame(positionNavIndicator);
+      showToast('Restored saved data from browser backup ✓');
+    } else if (localHasData) {
+      idbSaveState(state);
+    }
+  }
+
   function init() {
+    requestPersistentStorage();
     applySetupHashIfPresent();
     applyTheme();
     updateSyncUI();
     bindEvents();
     ensureTimerTicker();
     updateTimerUI();
-    renderContentView();
+    // Restore last active view, month, scope & layout on reload
+    document.querySelectorAll('.nav-tab').forEach(btn => {
+      const active = btn.dataset.view === ui.view;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-selected', String(active));
+    });
+    ['viewContent', 'viewDaily', 'viewFiles', 'viewInsights', 'viewReports'].forEach(id => {
+      $(id).classList.toggle('active', id === `view${ui.view[0].toUpperCase()}${ui.view.slice(1)}`);
+    });
+    document.querySelectorAll('[data-layout]').forEach(b => b.classList.toggle('active', b.dataset.layout === ui.contentLayout));
+    if (ui.view === 'content') renderContentView();
+    if (ui.view === 'daily') renderDailyView();
+    if (ui.view === 'files') renderFilesView();
+    if (ui.view === 'insights') renderInsightsView();
+    if (ui.view === 'reports') renderReportsView();
     requestAnimationFrame(positionNavIndicator);
+    if (storageBlocked) {
+      showToast('⚠ Browser storage is blocked (private/incognito tab?) — data may not persist after closing.');
+    }
+    recoverFromIndexedDbIfNeeded();
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
