@@ -1,5 +1,9 @@
 # Daylog Studio — How to Use
 
+## Install / Open
+- **Android APK (direct download):** [Download DaylogStudio.apk (v2.0)](https://github.com/kwyh1642007-cloud/daylog-studio/releases/download/v2.0/DaylogStudio.apk) — also committed directly in this repo as `DaylogStudio.apk` (Android 7.0+). Enable *"Install unknown apps"* when prompted.
+- **Web App / iPhone PWA:** https://kwyh1642007-cloud.github.io/daylog-studio/ (open in Safari/Chrome → **Share → Add to Home Screen**).
+
 A minimalist, local-first daily tracker for **video editors and videographers** who receive monthly scripts from a **Digital Marketing Executive Manager** and **Content Writer**, track **Shoot & Edit dates by Script ID**, log **non-content work**, and optionally auto-write reports into **Google Sheets**.
 
 ## Quick Launch
@@ -45,34 +49,3 @@ A minimalist, local-first daily tracker for **video editors and videographers** 
 ## Connecting Google Sheets
 
 ### Option A — Import Monthly Calendar (No setup)
-1. Click **Import Sheet** on the **Content** view.
-2. Copy rows (including headers) from Google Sheets and paste into **Paste Rows**, **or** download as `.csv` and upload it.
-3. Matching Script IDs update in place without overwriting recorded Shoot/Edit dates.
-
-**Recognized column headers:** `Script ID`, `Title`, `Script`, `Sent By`, `Platform`, `Status`, `Shoot Date`, `Edit Date`, `Notes`, `Link`
-
-### Option B — Auto-Write Reports to Google Sheets (Free Apps Script)
-1. Click **Sheets** in the top bar → **Copy Script**.
-2. In your Google Sheet: **Extensions → Apps Script** → replace the code and paste.
-3. Click **Deploy → New deployment → Web app** (*Execute as: Me*, *Who has access: Anyone*).
-4. Copy the generated `.../exec` URL, paste it into **Apps Script Web App URL** in the **Sheets** modal, and click **Save**.
-5. Under **Monthly Content Calendar Sheets / Tabs**, enter each month's tab name (e.g., `December 2026`, `January 2027`) and Sheet URL.
-6. Every time you mark Shot/Edited, rename a Script ID, log daily work, or save a wrap-up note, it automatically writes a row to your **`Work Report`** tab (and updates matching Script ID rows in your active month's calendar tab).
-
-> If you're offline or haven't connected yet, events safely wait in the local queue (`Sheets · N`) until you click **Sync Queued Reports Now**.
-
-## Keyboard Shortcuts
-Press `?` anytime in the app to open the **Guide & Shortcuts** modal.
-
-| Shortcut | Action |
-| --- | --- |
-| `⌘K` | Search Script ID or entries |
-| `N` | New script (or focus quick-add log) |
-| `/` | Focus search bar |
-| `S` | Start / pause REC timer |
-| `←` / `→` | Prev / next day (or script in Reader) |
-| `Space` | Play / pause Teleprompter inside Reader |
-| `T` | Jump to Today (Daily Log) |
-| `1` `2` `3` `4` | Switch Content / Daily Log / Insights / Reports |
-| `?` | Open How-to-Use Guide |
-| `Esc` | Close open modal |
