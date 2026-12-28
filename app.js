@@ -1119,7 +1119,7 @@ function jsonOut(obj) {
             <span class="mono" style="font-size:12px;color:var(--text-secondary)">${escapeHtml(formatMonthLabel(m))}</span>
             <input type="text" class="field-input mono" data-map-field="tabName" value="${escapeHtml(cfg.tabName)}" placeholder="TikTok Calendar">
             <input type="url" class="field-input" data-map-field="sheetUrl" value="${escapeHtml(cfg.sheetUrl)}" placeholder="Sheet URL">
-            <button type="button" class="tag-remove-btn" data-remove-month-map="${m}" title="Remove mapping" ${months.length <= 1 ? 'disabled style="opacity:0.3"' : ''}>×</button>
+            <button type="button" class="btn btn-danger-ghost btn-xs" data-remove-month-map="${m}" title="Remove this sheet link">Remove</button>
           </div>
           <div class="input-with-btn" style="margin-top:5px">
             <input type="url" class="field-input mono" style="font-size:11.5px" data-map-field="webhookUrl" value="${escapeHtml(cfg.webhookUrl || '')}" placeholder="Optional ${escapeHtml(formatMonthTabLabel(m))} Apps Script URL (.../exec)">
@@ -3596,9 +3596,23 @@ function jsonOut(obj) {
       const b = e.target.closest('[data-remove-month-map]');
       if (!b) return;
       const m = b.dataset.removeMonthMap;
-      if (Object.keys(state.sheets.monthlyCalendars).length <= 1) return;
-      delete state.sheets.monthlyCalendars[m];
-      saveState(); updateSyncUI(); renderSyncModal();
+      const prevCfg = state.sheets.monthlyCalendars[m] ? { ...state.sheets.monthlyCalendars[m] } : null;
+      const removedUnclaimed = state.scripts.filter(s => s.month === m && !s.mine);
+      state.scripts = state.scripts.filter(s => s.month !== m || s.mine);
+      if (Object.keys(state.sheets.monthlyCalendars).length <= 1) {
+        state.sheets.monthlyCalendars[m] = { tabName: 'TikTok Calendar', sheetUrl: '', webhookUrl: '' };
+        state.sheets.calendarUrl = '';
+      } else {
+        delete state.sheets.monthlyCalendars[m];
+      }
+      if (ui.contentMonth === m) ui.contentMonth = getUniqueMonths()[0] || 'all';
+      saveState(); updateSyncUI(); populateDynamicSelects(); renderSyncModal(); renderContentView();
+      showToast(`Removed ${formatMonthTabLabel(m)} sheet (${removedUnclaimed.length} unworked IDs cleared)`, 'Undo', () => {
+        if (prevCfg) state.sheets.monthlyCalendars[m] = prevCfg;
+        removedUnclaimed.forEach(s => { if (!state.scripts.some(x => x.id === s.id)) state.scripts.push(s); });
+        ui.contentMonth = m;
+        saveState(); updateSyncUI(); populateDynamicSelects(); renderSyncModal(); renderContentView();
+      });
     });
     $('syncAutoWriteCheck').addEventListener('change', e => { state.sheets.autoWrite = e.target.checked; saveState(); });
     $('syncUpdateCalendarCheck').addEventListener('change', e => { state.sheets.updateCalendar = e.target.checked; saveState(); });
