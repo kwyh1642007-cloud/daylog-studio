@@ -431,14 +431,17 @@ function jsonOut(obj) {
 
   function buildDriveDbScript(secret = '') {
     const safeKey = String(secret || 'CHANGE_ME_SECRET').replace(/['\\]/g, '');
-    return `// Daylog Studio — Private Google Drive Cloud Database
-// 1. Go to https://script.google.com -> New project -> paste this code -> Save
-// 2. Deploy -> New deployment -> Web app (Execute as: Me, Who has access: Anyone)
+    return `// Daylog Studio — Private Google Drive Cloud Database + Report Sheet Writer
+// 1. Go to https://script.google.com -> New project (or open Daylog Studio DB) -> paste -> Save
+// 2. Deploy -> New deployment (or Manage deployments -> Edit -> New version) -> Web app
+//    (Execute as: Me, Who has access: Anyone)
 // 3. Copy the /exec URL and paste into Daylog Studio -> Settings -> Google Drive Cloud Database
 
 const DB_FOLDER = 'Daylog Studio';
 const DB_FILE   = 'daylog-studio-db.json';
 const DB_SECRET = '${safeKey}';
+const DEFAULT_CALENDAR_TAB = 'TikTok Calendar';
+const DEFAULT_REPORT_TAB   = 'JA — Junior Editor';
 
 function checkAuth(token) {
   return !DB_SECRET || DB_SECRET === 'CHANGE_ME_SECRET' || String(token || '') === DB_SECRET;
@@ -455,6 +458,100 @@ function getOrCreateDbFile(createIfMissing) {
   if (files.hasNext()) return files.next();
   if (!createIfMissing) return null;
   return folder.createFile(DB_FILE, '{}', MimeType.PLAIN_TEXT);
+}
+
+function parseIsoDate(s) {
+  const m = String(s || '').match(/^(\\d{4})-(\\d{2})-(\\d{2})$/);
+  return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : s;
+}
+
+function findNextEmptyJaRow(sh) {
+  const last = Math.max(sh.getLastRow(), 5);
+  const vals = sh.getRange(5, 2, Math.max(1, last - 4), 13).getValues();
+  for (let i = 0; i < vals.length; i++) {
+    if (vals[i].every(c => String(c || '').trim() === '')) return 5 + i;
+  }
+  return Math.max(5, last + 1);
+}
+
+function findLastTemplateRow(sh, targetWorkType) {
+  const last = sh.getLastRow();
+  if (last < 5) return null;
+  const vals = sh.getRange(5, 1, last - 4, 14).getValues();
+  for (let i = vals.length - 1; i >= 0; i--) {
+    if (String(vals[i][1] || '').trim() && String(vals[i][3] || '').trim() === targetWorkType) {
+      return vals[i];
+    }
+  }
+  return null;
+}
+
+function idExistsInCalendar(ss, calTab, code) {
+  const cal = ss.getSheetByName(calTab);
+  if (!cal) return true;
+  const vals = cal.getDataRange().getValues();
+  if (vals.length < 2) return false;
+  const idCol = vals[0].findIndex(h => String(h).toLowerCase().includes('id'));
+  if (idCol < 0) return true;
+  const target = String(code).trim().toUpperCase();
+  return vals.slice(1).some(r => String(r[idCol] || '').trim().toUpperCase() === target);
+}
+
+function writeReportEvents(body) {
+  const spreadsheetId = String(body.spreadsheetId || '').trim();
+  if (!spreadsheetId) return { ok: false, error: 'Missing spreadsheetId for target month', written: 0 };
+  const ss = SpreadsheetApp.openById(spreadsheetId);
+  const reportTab = body.reportTab || DEFAULT_REPORT_TAB;
+  const calTab = body.calendarTab || DEFAULT_CALENDAR_TAB;
+  const sh = ss.getSheetByName(reportTab);
+  if (!sh) return { ok: false, error: 'Tab "' + reportTab + '" not found in ' + ss.getName(), written: 0 };
+  const events = Array.isArray(body.events) ? body.events : [];
+  const errors = [];
+  let written = 0;
+
+  events.forEach(ev => {
+    const isNon = ev.category === 'Non-Content' || !ev.scriptId;
+    if (!isNon && !idExistsInCalendar(ss, calTab, ev.scriptId)) {
+      errors.push('ID ' + ev.scriptId + ' not found in "' + calTab + '" of ' + ss.getName());
+      return;
+    }
+    const r = findNextEmptyJaRow(sh);
+    const workType =
+      ev.type === 'shoot' || ev.type === 'event' ? 'ရိုက်ကူးရေး (Content Shooting)' :
+      ev.type === 'edit' || ev.type === 'revision' ? 'တည်းဖြတ်ခြင်း (Editing)' :
+      ev.type === 'meeting' ? 'Meeting' : 'အခြား';
+    const tpl = isNon ? null : findLastTemplateRow(sh, workType);
+    const defaultResult =
+      ev.type === 'shoot' ? (tpl ? String(tpl[9] || 'Finished Shooting along with Content Writer') : 'Finished Shooting along with Content Writer') :
+      ev.type === 'edit' ? (tpl ? String(tpl[9] || 'Finished Editing') : 'Finished Editing') :
+      (ev.notes || ev.title || '');
+    const hrs = Number(ev.durationMin) > 0 ? Math.round((Number(ev.durationMin) / 60) * 100) / 100 : 1;
+    const dObj = parseIsoDate(ev.date);
+
+    // Write A:N ONLY — keeps O:P AUTO formulas untouched!
+    sh.getRange(r, 1, 1, 14).setValues([[
+      dObj,
+      isNon ? 'Non-content Work' : ev.scriptId,
+      isNon ? 'Non-content' : 'TikTok',
+      workType,
+      isNon ? (ev.title || '') : (tpl ? String(tpl[4] || '') : 'Assist Editor — shooting support, phone screen recording, swipe sync & Cake B-roll.'),
+      'Team Assigned',
+      dObj,
+      'Normal',
+      'လုပ်ပြီး',
+      defaultResult,
+      hrs,
+      ev.link || '',
+      '',
+      ''
+    ]]);
+    written++;
+  });
+
+  if (errors.length > 0 && written === 0) {
+    return { ok: false, error: errors.join(' | '), written: 0 };
+  }
+  return { ok: errors.length === 0, written: written, warnings: errors };
 }
 
 function doGet(e) {
@@ -480,6 +577,9 @@ function doPost(e) {
   try {
     const body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     if (!checkAuth(body.token)) return jsonOut({ ok: false, error: 'Invalid sync key' });
+    if (body.action === 'writeReport') {
+      return jsonOut(writeReportEvents(body));
+    }
     if (!body.state || typeof body.state !== 'object') return jsonOut({ ok: false, error: 'Missing state payload' });
     const updatedAt = Number(body.updatedAt) || Date.now();
     const toSave = Object.assign({}, body.state, { updatedAt: updatedAt });
@@ -1169,7 +1269,7 @@ function jsonOut(obj) {
     saveState();
     updateSyncUI();
 
-    const targetUrl = state.sheets.monthlyCalendars[targetMonth]?.webhookUrl || state.sheets.webhookUrl;
+    const targetUrl = state.sheets.monthlyCalendars[targetMonth]?.webhookUrl || state.sheets.webhookUrl || state.cloudDb?.url;
     if (targetUrl && state.sheets.autoWrite) {
       flushSyncQueue(true);
     }
@@ -1191,9 +1291,10 @@ function jsonOut(obj) {
       byMonth.get(mk).push(ev);
     });
 
-    const anyUrl = Array.from(byMonth.keys()).some(mk => state.sheets.monthlyCalendars[mk]?.webhookUrl || state.sheets.webhookUrl);
+    const fallbackDriveUrl = state.cloudDb?.url || '';
+    const anyUrl = Array.from(byMonth.keys()).some(mk => state.sheets.monthlyCalendars[mk]?.webhookUrl || state.sheets.webhookUrl || fallbackDriveUrl);
     if (!anyUrl) {
-      if (!silent) showToast('Error: Add the Apps Script Web App URL for December / January inside Sheets first.');
+      if (!silent) showToast('Error: Connect Google Drive Cloud DB (Settings) or add a Sheet Apps Script URL inside Sheets first.');
       return;
     }
 
@@ -1205,16 +1306,21 @@ function jsonOut(obj) {
     try {
       for (const [mk, group] of byMonth.entries()) {
         const cfg = state.sheets.monthlyCalendars[mk] || {};
-        const url = cfg.webhookUrl || state.sheets.webhookUrl;
+        const url = cfg.webhookUrl || state.sheets.webhookUrl || fallbackDriveUrl;
         if (!url) {
           errMsgs.push(`No Web App URL configured for ${formatMonthLabel(mk)} (${group.length} kept in queue)`);
           continue;
         }
+        const usingCloudDb = !cfg.webhookUrl && !state.sheets.webhookUrl && url === fallbackDriveUrl;
+        const spreadsheetId = extractSpreadsheetId(cfg.sheetUrl || state.sheets.reportUrl || state.sheets.calendarUrl || '');
         try {
           const res = await fetch(url, {
             method: 'POST',
             headers: { 'Content-Type': 'text/plain;charset=utf-8' },
             body: JSON.stringify({
+              action: usingCloudDb ? 'writeReport' : undefined,
+              token: usingCloudDb ? (state.cloudDb?.token || '') : undefined,
+              spreadsheetId: spreadsheetId || undefined,
               updateCalendar: state.sheets.updateCalendar,
               calendarTab: cfg.tabName || 'TikTok Calendar',
               reportTab: state.sheets.reportTab || 'JA — Junior Editor',
@@ -3894,7 +4000,12 @@ function jsonOut(obj) {
     ui.selectedDurationChip = null;
     document.querySelectorAll('.chip-btn').forEach(b => b.classList.remove('active'));
     renderDailyView();
-    showToast(state.sheets.webhookUrl && state.sheets.autoWrite ? 'Logged & syncing to Report Sheet' : 'Logged & queued for Report Sheet');
+    const hasTargetUrl = Boolean(
+      state.sheets.monthlyCalendars[linked ? linked.month : toMonthKey(ui.selectedDate)]?.webhookUrl ||
+      state.sheets.webhookUrl ||
+      state.cloudDb?.url
+    );
+    showToast(hasTargetUrl && state.sheets.autoWrite ? 'Logged & syncing to Report Sheet' : 'Logged & queued for Report Sheet');
     $('captureTitle').focus();
   }
 
