@@ -429,11 +429,89 @@ function jsonOut(obj) {
     return { brand: 'Daylog Studio', calendarUrl: '', calendarTab: 'TikTok Calendar', senders: [...DEFAULT_SENDERS], scripts: [], entries: [], notes: {}, month, isSample: false };
   }
 
+  function buildDriveDbScript(secret = '') {
+    const safeKey = String(secret || 'CHANGE_ME_SECRET').replace(/['\\]/g, '');
+    return `// Daylog Studio — Private Google Drive Cloud Database
+// 1. Go to https://script.google.com -> New project -> paste this code -> Save
+// 2. Deploy -> New deployment -> Web app (Execute as: Me, Who has access: Anyone)
+// 3. Copy the /exec URL and paste into Daylog Studio -> Settings -> Google Drive Cloud Database
+
+const DB_FOLDER = 'Daylog Studio';
+const DB_FILE   = 'daylog-studio-db.json';
+const DB_SECRET = '${safeKey}';
+
+function checkAuth(token) {
+  return !DB_SECRET || DB_SECRET === 'CHANGE_ME_SECRET' || String(token || '') === DB_SECRET;
+}
+
+function getOrCreateDbFile(createIfMissing) {
+  const folders = DriveApp.getFoldersByName(DB_FOLDER);
+  let folder = folders.hasNext() ? folders.next() : null;
+  if (!folder) {
+    if (!createIfMissing) return null;
+    folder = DriveApp.createFolder(DB_FOLDER);
+  }
+  const files = folder.getFilesByName(DB_FILE);
+  if (files.hasNext()) return files.next();
+  if (!createIfMissing) return null;
+  return folder.createFile(DB_FILE, '{}', MimeType.PLAIN_TEXT);
+}
+
+function doGet(e) {
+  const token = (e && e.parameter && e.parameter.token) ? String(e.parameter.token) : '';
+  if (!checkAuth(token)) return jsonOut({ ok: false, error: 'Invalid sync key' });
+  const file = getOrCreateDbFile(false);
+  if (!file) return jsonOut({ ok: true, found: false, state: null, updatedAt: 0 });
+  const text = file.getBlob().getDataAsString() || '{}';
+  let parsed = null;
+  try { parsed = JSON.parse(text); } catch (err) { return jsonOut({ ok: false, error: 'Corrupt DB file in Drive' }); }
+  const hasState = parsed && typeof parsed === 'object' && Object.keys(parsed).length > 0;
+  return jsonOut({
+    ok: true,
+    found: hasState,
+    updatedAt: hasState ? (Number(parsed.updatedAt) || file.getLastUpdated().getTime()) : 0,
+    state: hasState ? parsed : null
+  });
+}
+
+function doPost(e) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    const body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+    if (!checkAuth(body.token)) return jsonOut({ ok: false, error: 'Invalid sync key' });
+    if (!body.state || typeof body.state !== 'object') return jsonOut({ ok: false, error: 'Missing state payload' });
+    const updatedAt = Number(body.updatedAt) || Date.now();
+    const toSave = Object.assign({}, body.state, { updatedAt: updatedAt });
+    const json = JSON.stringify(toSave);
+    const file = getOrCreateDbFile(true);
+    file.setContent(json);
+    return jsonOut({ ok: true, updatedAt: updatedAt, bytes: json.length });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function jsonOut(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}`;
+  }
+
+  function generateSyncToken() {
+    if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+      const arr = new Uint8Array(16);
+      crypto.getRandomValues(arr);
+      return 'dl_' + Array.from(arr, b => b.toString(16).padStart(2, '0')).join('');
+    }
+    return 'dl_' + Math.random().toString(36).slice(2) + Date.now().toString(36);
+  }
+
   /* ==================== STATE ==================== */
   function createDefaultState(withSample = true) {
     const sample = withSample ? createSampleData() : { brand: 'Daylog Studio', calendarUrl: '', calendarTab: 'TikTok Calendar', senders: [...DEFAULT_SENDERS], scripts: [], entries: [], notes: {}, isSample: false };
     return {
       version: 2,
+      updatedAt: 0,
       settings: {
         theme: 'dark',
         dailyGoal: 3,
@@ -466,6 +544,14 @@ function jsonOut(obj) {
       driveFiles: [],
       notes: sample.notes,
       syncQueue: [],
+      cloudDb: {
+        url: '',
+        token: '',
+        autoSync: true,
+        lastPushAt: null,
+        lastPullAt: null,
+        lastError: ''
+      },
       timer: {
         running: false,
         paused: false,
@@ -481,6 +567,7 @@ function jsonOut(obj) {
   function normalizeState(raw) {
     const base = createDefaultState(false);
     if (!raw || typeof raw !== 'object') return base;
+    base.updatedAt = Number(raw.updatedAt) || 0;
 
     if (raw.settings && typeof raw.settings === 'object') {
       base.settings.theme = raw.settings.theme === 'light' ? 'light' : 'dark';
@@ -624,6 +711,17 @@ function jsonOut(obj) {
 
     if (Array.isArray(raw.syncQueue)) {
       base.syncQueue = raw.syncQueue.slice(-200);
+    }
+
+    if (raw.cloudDb && typeof raw.cloudDb === 'object') {
+      base.cloudDb = {
+        url: typeof raw.cloudDb.url === 'string' ? raw.cloudDb.url.trim() : '',
+        token: typeof raw.cloudDb.token === 'string' ? raw.cloudDb.token.trim() : '',
+        autoSync: raw.cloudDb.autoSync !== false,
+        lastPushAt: raw.cloudDb.lastPushAt || null,
+        lastPullAt: raw.cloudDb.lastPullAt || null,
+        lastError: typeof raw.cloudDb.lastError === 'string' ? raw.cloudDb.lastError : ''
+      };
     }
 
     if (raw.timer && typeof raw.timer === 'object') {
@@ -814,8 +912,13 @@ function jsonOut(obj) {
     }
   }
 
-  function saveState() {
+  let drivePushTimer = null;
+  let driveBusy = false;
+  let suppressDrivePush = false;
+
+  function saveState(skipCloud = false) {
     syncUiIntoState();
+    if (!skipCloud) state.updatedAt = Date.now();
     const snapshot = state;
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot));
@@ -826,6 +929,150 @@ function jsonOut(obj) {
       showToast('⚠ Browser storage blocked or full — backing up locally & export a JSON backup soon.');
     }
     idbSaveState(snapshot);
+    if (!skipCloud && !suppressDrivePush && state.cloudDb && state.cloudDb.url && state.cloudDb.autoSync) {
+      scheduleDriveDbPush();
+    }
+  }
+
+  function scheduleDriveDbPush() {
+    clearTimeout(drivePushTimer);
+    drivePushTimer = setTimeout(() => {
+      pushToDriveDb(true);
+    }, 2500);
+  }
+
+  async function pushToDriveDb(silent = false) {
+    const db = state.cloudDb || {};
+    if (!db.url) {
+      if (!silent) showToast('Paste your Drive DB Web App URL first.');
+      return;
+    }
+    if (driveBusy) return;
+    const hasMeaningfulData = state.scripts.length > 0 || state.entries.length > 0 || state.driveFiles.length > 0;
+    if (silent && !hasMeaningfulData) return;
+
+    driveBusy = true;
+    renderCloudDbStatus('syncing');
+    try {
+      const cleanState = {
+        ...state,
+        cloudDb: { ...db, lastError: '' }
+      };
+      const res = await fetch(db.url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({
+          token: db.token || '',
+          updatedAt: state.updatedAt || Date.now(),
+          state: cleanState
+        })
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      if (data.ok === false) throw new Error(data.error || 'Drive save failed');
+      state.cloudDb.lastPushAt = new Date().toISOString();
+      state.cloudDb.lastError = '';
+      if (data.updatedAt) state.updatedAt = Number(data.updatedAt);
+      saveState(true);
+      if (!silent) showToast('☁ Saved database to Google Drive ✓');
+    } catch (err) {
+      state.cloudDb.lastError = String(err.message || err);
+      saveState(true);
+      if (!silent) showToast(`⚠ Drive DB save error: ${state.cloudDb.lastError}`);
+    } finally {
+      driveBusy = false;
+      renderCloudDbStatus();
+    }
+  }
+
+  async function pullFromDriveDb(silent = false, forceReplace = false) {
+    const db = state.cloudDb || {};
+    if (!db.url) {
+      if (!silent) showToast('Paste your Drive DB Web App URL first.');
+      return;
+    }
+    if (driveBusy) return;
+    driveBusy = true;
+    renderCloudDbStatus('syncing');
+    try {
+      const sep = db.url.includes('?') ? '&' : '?';
+      const res = await fetch(`${db.url}${sep}token=${encodeURIComponent(db.token || '')}`, { method: 'GET' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      if (data.ok === false) throw new Error(data.error || 'Drive read failed');
+      if (!data.found || !data.state) {
+        state.cloudDb.lastPullAt = new Date().toISOString();
+        state.cloudDb.lastError = '';
+        saveState(true);
+        if (!silent) showToast('Drive DB is empty — click "↑ Save to Drive Now" to upload your data.');
+        return;
+      }
+      const remoteTs = Number(data.updatedAt) || Number(data.state.updatedAt) || 0;
+      const localEmpty = state.scripts.length === 0 && state.entries.length === 0 && state.driveFiles.length === 0;
+      if (forceReplace || localEmpty || remoteTs > (state.updatedAt || 0)) {
+        const keepDb = { ...state.cloudDb, lastPullAt: new Date().toISOString(), lastError: '' };
+        suppressDrivePush = true;
+        try {
+          state = normalizeState(data.state);
+          state.cloudDb = keepDb;
+          if (remoteTs) state.updatedAt = remoteTs;
+          saveState(true);
+          applyTheme();
+          updateSyncUI();
+          populateDynamicSelects();
+          switchView(ui.view, false);
+        } finally {
+          suppressDrivePush = false;
+        }
+        showToast('☁ Synced latest database from Google Drive ✓');
+      } else {
+        state.cloudDb.lastPullAt = new Date().toISOString();
+        state.cloudDb.lastError = '';
+        saveState(true);
+        if (!silent) showToast('Already up to date with Google Drive ✓');
+      }
+    } catch (err) {
+      state.cloudDb.lastError = String(err.message || err);
+      saveState(true);
+      if (!silent) showToast(`⚠ Drive DB load error: ${state.cloudDb.lastError}`);
+    } finally {
+      driveBusy = false;
+      renderCloudDbStatus();
+    }
+  }
+
+  function renderCloudDbStatus(forcedState = '') {
+    const badge = $('cloudDbBadge');
+    const banner = $('cloudDbBanner');
+    const title = $('cloudDbStatusTitle');
+    const sub = $('cloudDbStatusSub');
+    if (!badge || !banner || !title || !sub) return;
+    const db = state.cloudDb || {};
+
+    if (forcedState === 'syncing' || driveBusy) {
+      badge.textContent = 'Syncing…';
+      banner.classList.remove('connected');
+      title.textContent = 'Syncing with Google Drive…';
+      sub.textContent = 'Reading or updating daylog-studio-db.json in your Drive.';
+    } else if (!db.url) {
+      badge.textContent = 'Not linked';
+      banner.classList.remove('connected');
+      title.textContent = 'Local only — connect Google Drive to sync everywhere';
+      sub.textContent = 'Free, private to your Google Drive, protected by your secret sync key.';
+    } else if (db.lastError) {
+      badge.textContent = 'Error';
+      banner.classList.remove('connected');
+      title.textContent = `Drive DB issue: ${db.lastError}`;
+      sub.textContent = 'Check your /exec URL, sync key, and that Web app access is set to "Anyone".';
+    } else {
+      badge.textContent = 'Connected ✓';
+      banner.classList.add('connected');
+      title.textContent = 'Connected to Google Drive Database';
+      const last = db.lastPushAt || db.lastPullAt;
+      sub.textContent = last
+        ? `Last synced: ${new Date(last).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}`
+        : 'Ready — click "↑ Save to Drive Now" or "↓ Load from Drive Now".';
+    }
   }
 
   let state = loadState();
@@ -1111,9 +1358,15 @@ function jsonOut(obj) {
             }
           });
         }
-        saveState();
+        if (cfg.cloudDb && typeof cfg.cloudDb === 'object') {
+          if (!state.cloudDb) state.cloudDb = { url: '', token: '', autoSync: true, lastPushAt: null, lastPullAt: null, lastError: '' };
+          if (typeof cfg.cloudDb.url === 'string') state.cloudDb.url = cfg.cloudDb.url.trim();
+          if (typeof cfg.cloudDb.token === 'string') state.cloudDb.token = cfg.cloudDb.token.trim();
+          state.cloudDb.autoSync = cfg.cloudDb.autoSync !== false;
+        }
+        saveState(true);
         history.replaceState(null, '', window.location.pathname + window.location.search);
-        showToast('Loaded Sheet & device links from setup URL ✓');
+        showToast(state.cloudDb?.url ? 'Loaded Drive DB & Sheet links ✓ — syncing from Drive…' : 'Loaded Sheet & device links from setup URL ✓');
       }
     } catch {
       showToast('Could not read setup link.');
@@ -1126,12 +1379,17 @@ function jsonOut(obj) {
       webhookUrl: state.sheets.webhookUrl,
       reportUrl: state.sheets.reportUrl,
       reportTab: state.sheets.reportTab,
-      monthlyCalendars: state.sheets.monthlyCalendars
+      monthlyCalendars: state.sheets.monthlyCalendars,
+      cloudDb: state.cloudDb && state.cloudDb.url
+        ? { url: state.cloudDb.url, token: state.cloudDb.token || '', autoSync: state.cloudDb.autoSync !== false }
+        : null
     };
     const b64 = btoa(unescape(encodeURIComponent(JSON.stringify(payload))));
     const base = window.location.href.split('#')[0];
     const url = `${base}#setup=${encodeURIComponent(b64)}`;
-    copyText(url, 'Copied private Setup Link — open on your phone to sync links (no passwords included).');
+    copyText(url, state.cloudDb?.url
+      ? 'Copied private Device Link (includes Drive DB + sync key) — open on your phone to sync everything!'
+      : 'Copied private Setup Link — open on your phone to sync links (no passwords included).');
   }
 
   function extractSpreadsheetId(url) {
@@ -3747,6 +4005,16 @@ function jsonOut(obj) {
 
   /* ==================== SETTINGS & DATA ==================== */
   function renderSettingsModal() {
+    if (!state.cloudDb) state.cloudDb = { url: '', token: '', autoSync: true, lastPushAt: null, lastPullAt: null, lastError: '' };
+    if (!state.cloudDb.token) {
+      state.cloudDb.token = generateSyncToken();
+      saveState(true);
+    }
+    if ($('cloudDbUrlInput')) $('cloudDbUrlInput').value = state.cloudDb.url || '';
+    if ($('cloudDbTokenInput')) $('cloudDbTokenInput').value = state.cloudDb.token || '';
+    if ($('cloudDbAutoCheck')) $('cloudDbAutoCheck').checked = state.cloudDb.autoSync !== false;
+    if ($('cloudDbScriptCode')) $('cloudDbScriptCode').textContent = buildDriveDbScript(state.cloudDb.token);
+    renderCloudDbStatus();
     $('dailyGoalInput').value = state.settings.dailyGoal;
     $('importOptions').classList.add('hidden');
     $('clearConfirmBar').classList.add('hidden');
@@ -4362,7 +4630,58 @@ function jsonOut(obj) {
     $('editForm').addEventListener('submit', saveEditForm);
     $('editDeleteBtn').addEventListener('click', () => { closeModal('editModal'); deleteEntry($('editId').value); });
 
-    // Settings
+    // Settings & Google Drive Cloud Database
+    $('cloudDbSaveBtn')?.addEventListener('click', () => {
+      const url = $('cloudDbUrlInput').value.trim();
+      const token = $('cloudDbTokenInput').value.trim() || generateSyncToken();
+      state.cloudDb = {
+        ...(state.cloudDb || {}),
+        url,
+        token,
+        autoSync: $('cloudDbAutoCheck').checked,
+        lastError: ''
+      };
+      $('cloudDbTokenInput').value = token;
+      if ($('cloudDbScriptCode')) $('cloudDbScriptCode').textContent = buildDriveDbScript(token);
+      saveState(true);
+      renderCloudDbStatus();
+      showToast(url ? 'Saved Drive DB link ✓ — click "↑ Save to Drive Now" or "↓ Load from Drive Now".' : 'Drive DB disconnected (Local Mode).');
+    });
+    $('cloudDbGenTokenBtn')?.addEventListener('click', () => {
+      const token = generateSyncToken();
+      state.cloudDb = { ...(state.cloudDb || {}), token };
+      $('cloudDbTokenInput').value = token;
+      if ($('cloudDbScriptCode')) $('cloudDbScriptCode').textContent = buildDriveDbScript(token);
+      saveState(true);
+      showToast('Generated new private sync key — re-copy script if you change it in Apps Script.');
+    });
+    $('cloudDbAutoCheck')?.addEventListener('change', e => {
+      state.cloudDb = { ...(state.cloudDb || {}), autoSync: e.target.checked };
+      saveState(true);
+    });
+    $('cloudDbPushBtn')?.addEventListener('click', () => {
+      state.cloudDb = {
+        ...(state.cloudDb || {}),
+        url: $('cloudDbUrlInput').value.trim(),
+        token: $('cloudDbTokenInput').value.trim()
+      };
+      pushToDriveDb(false);
+    });
+    $('cloudDbPullBtn')?.addEventListener('click', () => {
+      state.cloudDb = {
+        ...(state.cloudDb || {}),
+        url: $('cloudDbUrlInput').value.trim(),
+        token: $('cloudDbTokenInput').value.trim()
+      };
+      pullFromDriveDb(false, true);
+    });
+    $('cloudDbCopyLinkBtn')?.addEventListener('click', copyMultiDeviceSetupLink);
+    $('copyCloudDbScriptBtn')?.addEventListener('click', () => {
+      const tok = $('cloudDbTokenInput')?.value.trim() || state.cloudDb?.token || generateSyncToken();
+      if ($('cloudDbTokenInput') && !$('cloudDbTokenInput').value.trim()) $('cloudDbTokenInput').value = tok;
+      if ($('cloudDbScriptCode')) $('cloudDbScriptCode').textContent = buildDriveDbScript(tok);
+      copyText(buildDriveDbScript(tok), 'Copied Drive DB Apps Script (with your private sync key baked in)!');
+    });
     $('dailyGoalInput').addEventListener('change', e => {
       state.settings.dailyGoal = Math.max(1, Math.min(50, Math.round(Number(e.target.value) || 3)));
       e.target.value = String(state.settings.dailyGoal);
@@ -4656,7 +4975,11 @@ function jsonOut(obj) {
     if (storageBlocked) {
       showToast('⚠ Browser storage is blocked (private/incognito tab?) — data may not persist after closing.');
     }
-    recoverFromIndexedDbIfNeeded();
+    recoverFromIndexedDbIfNeeded().then(() => {
+      if (state.cloudDb && state.cloudDb.url && state.cloudDb.autoSync) {
+        pullFromDriveDb(true, false);
+      }
+    });
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

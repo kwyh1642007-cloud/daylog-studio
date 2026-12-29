@@ -1372,6 +1372,60 @@
         </div>
 
         <div class="settings-section">
+          <div class="apps-script-header" style="margin-bottom:8px">
+            <div>
+              <h3 class="settings-heading" style="margin:0">Google Drive Cloud Database</h3>
+              <p class="settings-desc" style="margin:2px 0 0">Keep all your scripts, <strong>My Work</strong>, <strong>Daily Log</strong>, <strong>Files &amp; Raws</strong>, notes &amp; sheet links in one private <code>daylog-studio-db.json</code> file inside your own Google Drive — auto-synced across Mac, phone &amp; every browser.</p>
+            </div>
+            <span class="queue-badge mono" id="cloudDbBadge">Not linked</span>
+          </div>
+
+          <div class="sync-status-banner" id="cloudDbBanner" style="margin-bottom:10px">
+            <div>
+              <strong id="cloudDbStatusTitle">Local only — connect Google Drive to sync everywhere</strong>
+              <p class="settings-desc" style="margin:2px 0 0" id="cloudDbStatusSub">Free, private to your Google Drive, protected by your secret sync key.</p>
+            </div>
+          </div>
+
+          <div class="form-row">
+            <label class="field-label" for="cloudDbUrlInput">Drive DB Web App URL (ends in <code>/exec</code>)</label>
+            <div class="input-with-btn">
+              <input type="url" id="cloudDbUrlInput" class="field-input mono" placeholder="https://script.google.com/macros/s/.../exec">
+              <button type="button" class="btn btn-primary btn-sm" id="cloudDbSaveBtn">Save</button>
+            </div>
+          </div>
+
+          <div class="form-row" style="margin-top:8px">
+            <label class="field-label" for="cloudDbTokenInput">Private Sync Key <span class="label-hint">(keeps your Drive DB private — auto-included in Copy Device Link)</span></label>
+            <div class="input-with-btn">
+              <input type="text" id="cloudDbTokenInput" class="field-input mono" placeholder="Click Generate for a private key">
+              <button type="button" class="btn btn-secondary btn-sm" id="cloudDbGenTokenBtn">Generate</button>
+            </div>
+          </div>
+
+          <div class="sync-toggles" style="margin:8px 0">
+            <label class="check-row"><input type="checkbox" id="cloudDbAutoCheck" checked><span>Auto-save &amp; auto-load from Google Drive whenever I edit or open Daylog Studio</span></label>
+          </div>
+
+          <div class="sync-action-row" style="margin-bottom:10px">
+            <button type="button" class="btn btn-primary btn-sm" id="cloudDbPushBtn">↑ Save to Drive Now</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="cloudDbPullBtn">↓ Load from Drive Now</button>
+            <button type="button" class="btn btn-purple btn-sm" id="cloudDbCopyLinkBtn">Copy Device Link</button>
+          </div>
+
+          <div class="apps-script-box">
+            <div class="apps-script-header">
+              <div>
+                <strong style="font-size:12.5px">30-second Drive DB Setup (Free, standalone — won't touch team sheets)</strong>
+                <p class="settings-desc" style="margin:2px 0 0">Open <strong>script.google.com</strong> → <strong>New project</strong> → paste script → <strong>Deploy → New deployment → Web app</strong> (Execute as: <em>Me</em>, Who has access: <em>Anyone</em>) → paste URL above.</p>
+              </div>
+              <button type="button" class="btn btn-secondary btn-sm" id="copyCloudDbScriptBtn">Copy Script</button>
+            </div>
+            <pre id="cloudDbScriptCode" class="code-snippet"></pre>
+          </div>
+        </div>
+
+        <div class="settings-section">
           <h3 class="settings-heading">Backup &amp; Portability</h3>
           <p class="settings-desc">Data is stored privately in your browser. Export backups or CSV anytime, or connect Google Sheets Auto-Sync for automatic report writing.</p>
           <div class="data-actions-grid">
