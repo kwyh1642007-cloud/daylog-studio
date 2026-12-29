@@ -1014,9 +1014,12 @@ function jsonOut(obj) {
 
   let drivePushTimer = null;
   let driveBusy = false;
+  let drivePushPending = false;
   let suppressDrivePush = false;
+  let openedFromSetupLink = false;
+  let lastDrivePullCheckMs = 0;
 
-  function saveState(skipCloud = false) {
+  function saveState(skipCloud = false, immediateCloud = false) {
     syncUiIntoState();
     if (!skipCloud) state.updatedAt = Date.now();
     const snapshot = state;
@@ -1030,28 +1033,43 @@ function jsonOut(obj) {
     }
     idbSaveState(snapshot);
     if (!skipCloud && !suppressDrivePush && state.cloudDb && state.cloudDb.url && state.cloudDb.autoSync) {
-      scheduleDriveDbPush();
+      if (immediateCloud) {
+        clearTimeout(drivePushTimer);
+        drivePushTimer = null;
+        pushToDriveDb(true);
+      } else {
+        scheduleDriveDbPush();
+      }
     }
+  }
+
+  function saveStateNow() {
+    saveState(false, true);
   }
 
   function scheduleDriveDbPush() {
     clearTimeout(drivePushTimer);
     drivePushTimer = setTimeout(() => {
+      drivePushTimer = null;
       pushToDriveDb(true);
-    }, 2500);
+    }, 900);
   }
 
-  async function pushToDriveDb(silent = false) {
+  async function pushToDriveDb(silent = false, keepalive = false) {
     const db = state.cloudDb || {};
     if (!db.url) {
       if (!silent) showToast('Paste your Drive DB Web App URL first.');
       return;
     }
-    if (driveBusy) return;
+    if (driveBusy) {
+      drivePushPending = true;
+      return;
+    }
     const hasMeaningfulData = state.scripts.length > 0 || state.entries.length > 0 || state.driveFiles.length > 0;
     if (silent && !hasMeaningfulData) return;
 
     driveBusy = true;
+    drivePushPending = false;
     renderCloudDbStatus('syncing');
     try {
       const cleanState = {
@@ -1060,6 +1078,7 @@ function jsonOut(obj) {
       };
       const res = await fetch(db.url, {
         method: 'POST',
+        keepalive: Boolean(keepalive),
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify({
           token: db.token || '',
@@ -1082,6 +1101,10 @@ function jsonOut(obj) {
     } finally {
       driveBusy = false;
       renderCloudDbStatus();
+      if (drivePushPending) {
+        drivePushPending = false;
+        pushToDriveDb(true);
+      }
     }
   }
 
@@ -1137,7 +1160,12 @@ function jsonOut(obj) {
       if (!silent) showToast(`⚠ Drive DB load error: ${state.cloudDb.lastError}`);
     } finally {
       driveBusy = false;
+      lastDrivePullCheckMs = Date.now();
       renderCloudDbStatus();
+      if (drivePushPending) {
+        drivePushPending = false;
+        pushToDriveDb(true);
+      }
     }
   }
 
@@ -1469,6 +1497,7 @@ function jsonOut(obj) {
           if (typeof cfg.cloudDb.url === 'string') state.cloudDb.url = cfg.cloudDb.url.trim();
           if (typeof cfg.cloudDb.token === 'string') state.cloudDb.token = cfg.cloudDb.token.trim();
           state.cloudDb.autoSync = cfg.cloudDb.autoSync !== false;
+          openedFromSetupLink = Boolean(state.cloudDb.url);
         }
         saveState(true);
         history.replaceState(null, '', window.location.pathname + window.location.search);
@@ -1692,11 +1721,14 @@ function jsonOut(obj) {
     $('syncQueueBadge').textContent = `${pending.length} queued`;
 
     const banner = $('syncStatusBanner');
-    if (state.sheets.webhookUrl && !state.sheets.lastSyncError) {
+    const viaDriveDb = !state.sheets.webhookUrl && Boolean(state.cloudDb && state.cloudDb.url);
+    if ((state.sheets.webhookUrl || viaDriveDb) && !state.sheets.lastSyncError) {
       banner.classList.add('connected');
-      $('syncBannerHeading').textContent = 'Connected to Google Sheets Auto-Sync';
+      $('syncBannerHeading').textContent = viaDriveDb
+        ? 'Connected via Daylog Studio DB (auto-writes A:N)'
+        : 'Connected to Google Sheets Auto-Sync';
       $('syncBannerSub').textContent = state.sheets.autoWrite
-        ? 'Every shoot, edit, and daily note automatically writes to your Report Sheet.'
+        ? 'Every shoot, edit, and daily log auto-writes to JA — Junior Editor (preserving O:P formulas).'
         : 'Auto-write is paused — click Sync Queued Reports Now anytime.';
     } else if (state.sheets.lastSyncError) {
       banner.classList.remove('connected');
@@ -2323,7 +2355,7 @@ function jsonOut(obj) {
       });
 
       ui.contentScope = 'mine';
-      saveState();
+      saveStateNow();
       $('quickCmdInput').value = '';
       renderQuickCmdLiveUI();
       renderContentView();
@@ -3990,7 +4022,7 @@ function jsonOut(obj) {
       sender: linked ? linked.sender : '', durationMin, notes, link
     });
 
-    saveState();
+    saveStateNow();
     $('captureTitle').value = '';
     $('captureDuration').value = '';
     $('captureNotes').value = '';
@@ -4005,7 +4037,7 @@ function jsonOut(obj) {
       state.sheets.webhookUrl ||
       state.cloudDb?.url
     );
-    showToast(hasTargetUrl && state.sheets.autoWrite ? 'Logged & syncing to Report Sheet' : 'Logged & queued for Report Sheet');
+    showToast(hasTargetUrl && state.sheets.autoWrite ? 'Logged · syncing to Drive & Sheet ✓' : 'Logged & queued for Report Sheet');
     $('captureTitle').focus();
   }
 
@@ -5013,6 +5045,26 @@ function jsonOut(obj) {
         state = loadState(); applyTheme(); updateSyncUI(); ensureTimerTicker(); updateTimerUI(); switchView(ui.view, false);
       }
     });
+
+    // Flush any pending Drive save when leaving tab/app; auto-pull latest when returning on another device
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        if (drivePushTimer && state.cloudDb?.url && state.cloudDb?.autoSync) {
+          clearTimeout(drivePushTimer);
+          drivePushTimer = null;
+          pushToDriveDb(true, true);
+        }
+      } else if (state.cloudDb?.url && state.cloudDb?.autoSync && !driveBusy && !drivePushTimer && Date.now() - lastDrivePullCheckMs > 15000) {
+        pullFromDriveDb(true, false);
+      }
+    });
+    window.addEventListener('pagehide', () => {
+      if (drivePushTimer && state.cloudDb?.url && state.cloudDb?.autoSync) {
+        clearTimeout(drivePushTimer);
+        drivePushTimer = null;
+        pushToDriveDb(true, true);
+      }
+    });
   }
 
   /* ==================== INIT ==================== */
@@ -5088,7 +5140,8 @@ function jsonOut(obj) {
     }
     recoverFromIndexedDbIfNeeded().then(() => {
       if (state.cloudDb && state.cloudDb.url && state.cloudDb.autoSync) {
-        pullFromDriveDb(true, false);
+        const localEmpty = state.scripts.length === 0 && state.entries.length === 0 && state.driveFiles.length === 0;
+        pullFromDriveDb(true, openedFromSetupLink || localEmpty);
       }
     });
   }
